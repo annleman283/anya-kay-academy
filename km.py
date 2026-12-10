@@ -22,7 +22,13 @@ MEDIA_DIR = Path(os.getenv('MEDIA_DIR', str(BASE / 'runtime_media')))
 ADMIN_IDS = [int(x) for x in os.getenv('ADMIN_IDS', '').replace(' ', '').split(',') if x]
 ADMIN_EMAILS = {x.strip().lower() for x in os.getenv('KM_ADMIN_EMAILS', '').split(',') if x.strip()}
 ADMIN_CODE = os.getenv('KM_ADMIN_CODE', '')
-PROGRAM_DAYS = int(os.getenv('KM_PROGRAM_DAYS', '30'))
+PROGRAM_DAYS = int(os.getenv('KM_PROGRAM_DAYS', '60'))   # Стажировка: 2 months to hand in all homework
+WEEKS = 8
+EFFECTS_BASIC = ['Классика', '2D', '3D', 'Лисий эффект', 'Беличий эффект', 'Кукольный эффект']
+EFFECTS = {'basic': EFFECTS_BASIC, 'vip': EFFECTS_BASIC + ['4D', '5D', 'Мокрый эффект', 'Эффект стрелочки']}
+COURSE_LABEL = {'basic': 'BASIC · 3 дня практики', 'vip': 'VIP · 6 дней практики'}
+SPEED = [('speed_classic', 'Классика за 3:00', ['Классика'], 180), ('speed_volume', 'Объём 2D или 3D за 3:30', ['2D', '3D'], 210)]
+WEEK_WORKS = 2
 EMAIL_UID_BASE = 9_000_000_000_000  # synthetic academy user ids for students without Telegram
 
 mimetypes.add_type('application/manifest+json', '.webmanifest')
@@ -119,9 +125,14 @@ CREATE TABLE IF NOT EXISTS km_submissions(id INTEGER PRIMARY KEY AUTOINCREMENT,a
 CREATE TABLE IF NOT EXISTS km_drill_unlocks(account_id INTEGER NOT NULL,lesson_id INTEGER NOT NULL,submission_id INTEGER,
  created_at TEXT DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(account_id,lesson_id));
 ''')
-        cols = {r[1] for r in c.execute('PRAGMA table_info(km_accounts)').fetchall()}
-        if 'keys_seen' not in cols:
-            c.execute('ALTER TABLE km_accounts ADD COLUMN keys_seen INTEGER NOT NULL DEFAULT 0')
+        for table, col, ddl in (('km_accounts', 'keys_seen', 'INTEGER NOT NULL DEFAULT 0'), ('km_accounts', 'course', "TEXT NOT NULL DEFAULT 'vip'"),
+                                ('km_accounts', 'extend_days', 'INTEGER NOT NULL DEFAULT 0'), ('km_accounts', 'certificate_at', 'TEXT'),
+                                ('km_lessons', 'task_check', 'INTEGER NOT NULL DEFAULT 0'),
+                                ('km_submissions', 'effect', 'TEXT'), ('km_submissions', 'mannequin', 'INTEGER NOT NULL DEFAULT 0'),
+                                ('km_submissions', 'timer_sec', 'INTEGER'), ('km_submissions', 'time_manual', 'INTEGER NOT NULL DEFAULT 0'),
+                                ('km_submissions', 'verdict', 'TEXT')):
+            if col not in {r[1] for r in c.execute(f'PRAGMA table_info({table})').fetchall()}:
+                c.execute(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}')
         if not c.execute('SELECT COUNT(*) n FROM km_blocks').fetchone()['n']:
             seed(c)
 
@@ -144,10 +155,10 @@ def seed(c):
         bid = c.execute('INSERT INTO km_blocks(order_num,title,subtitle,cover,description,kind) VALUES(?,?,?,?,?,?)',
                         (bi, b['title'], b.get('subtitle', ''), b.get('cover', ''), b.get('description', ''), b.get('kind', 'normal'))).lastrowid
         for li, l in enumerate(b['lessons'], 1):
-            lid = c.execute('''INSERT INTO km_lessons(block_id,order_num,title,subtitle,duration_min,video_url,konspekt,task,task_required,unlock_day,drill_tag)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?)''', (bid, li, l['title'], l.get('subtitle', ''), l.get('duration'), l.get('video_url', ''),
+            lid = c.execute('''INSERT INTO km_lessons(block_id,order_num,title,subtitle,duration_min,video_url,konspekt,task,task_required,unlock_day,drill_tag,task_check)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''', (bid, li, l['title'], l.get('subtitle', ''), l.get('duration'), l.get('video_url', ''),
                                                   _reading(l['reading']) if l.get('reading') else l.get('konspekt', ''), l.get('task', ''),
-                                                  int(l.get('required', 1)), int(l.get('day', 1)), l.get('drill_tag'))).lastrowid
+                                                  int(l.get('required', 1)), int(l.get('day', 1)), l.get('drill_tag'), int(l.get('check', 0)))).lastrowid
             for mi, m in enumerate(l.get('materials', []), 1):
                 c.execute('INSERT INTO km_materials(lesson_id,caption,url,note,order_num) VALUES(?,?,?,?,?)',
                           (lid, m['caption'], m.get('url', ''), m.get('note', ''), mi))
@@ -216,15 +227,83 @@ def theory_state(a):
     return {'done': done, 'total': len(ls), 'final_passed': final, 'complete': bool(a.get('theory_done')) or final}
 
 
-def keys_for(a, day):
+def keys_for(a, day, req=None):
     th = theory_state(a)
+    req = req or requirements(a)
     k2 = day is not None and day >= 1
     k1 = th['complete'] or k2  # on internship theory and practice are done
-    k3 = 'full' if (day or 0) > PROGRAM_DAYS or a.get('master_awarded') else ('half' if k2 else 'off')
+    master = req['complete'] or bool(a.get('master_awarded'))
+    k3 = 'full' if req['tasks_complete'] or master else ('half' if k2 else 'off')
     return [{'name': 'Теория', 'state': 'full' if k1 else ('half' if th['done'] else 'off')},
             {'name': 'Практика', 'state': 'full' if k2 else 'off'},
             {'name': 'Стажировка', 'state': k3},
-            {'name': 'Master', 'state': 'full' if a.get('master_awarded') else 'off'}]
+            {'name': 'Master', 'state': 'full' if master else 'off'}]
+
+
+def end_date(a):
+    if not a.get('start_date'):
+        return None
+    return dt.date.fromisoformat(a['start_date']) + dt.timedelta(days=PROGRAM_DAYS - 1 + int(a.get('extend_days') or 0))
+
+
+def _status(subs):
+    """subs: newest first, all for one requirement."""
+    if any(x.get('verdict') == 'accepted' for x in subs):
+        return 'done', next(x for x in subs if x.get('verdict') == 'accepted')['id']
+    if not subs:
+        return 'todo', None
+    x = subs[0]
+    return ('redo' if x.get('verdict') == 'redo' else 'pending'), x['id']
+
+
+def requirements(a):
+    """Everything that must be accepted for the KEY MASTER certificate."""
+    end = end_date(a)
+    subs = rows('SELECT id,kind,lesson_id,effect,mannequin,timer_sec,status,verdict,created_at FROM km_submissions WHERE account_id=? ORDER BY id DESC', (a['id'],))
+    if end:
+        subs = [x for x in subs if (x['created_at'] or '')[:10] <= end.isoformat()]
+    course = a.get('course') if a.get('course') in EFFECTS else 'vip'
+    item = lambda key, title, st, sid, note='': {'key': key, 'title': title, 'status': st, 'sub_id': sid, 'note': note}
+    eff = []
+    for e in EFFECTS[course]:
+        st, sid = _status([x for x in subs if x['kind'] == 'work' and x['effect'] == e])
+        eff.append(item('effect:' + e, e, st, sid, 'на манекене' if sid and any(x['id'] == sid and x['mannequin'] for x in subs) else ''))
+    fmt = lambda sec: f'{sec // 3600}:{sec % 3600 // 60:02d}'
+    speed = []
+    for key, title, effs, mx in SPEED:
+        cand = [x for x in subs if x['kind'] == 'work' and x['effect'] in effs and not x['mannequin'] and (x['timer_sec'] or 0) >= 600]
+        ok = [x for x in cand if x['verdict'] == 'accepted' and x['timer_sec'] <= mx * 60]
+        best = min((x['timer_sec'] for x in cand), default=None)
+        speed.append(item(key, title, 'done' if ok else 'todo', ok[0]['id'] if ok else None, ('лучшее время ' + fmt(best)) if best else 'по секундомеру в отчёте'))
+    wear = [x for x in subs if x['kind'] == 'wear']
+    nw = sum(1 for x in wear if x['verdict'] == 'accepted')
+    rest = [x for x in wear if x['verdict'] != 'accepted']
+    wst, wsid = ('done', None) if nw >= 2 else _status(rest)
+    other = [item('wear', 'Носка: 2 отчёта', wst, wsid, f'{min(nw, 2)} из 2'),
+             item('client', 'Первая платная клиентка', *_status([x for x in subs if x['kind'] == 'client']))]
+    day = program_day(a)
+    tasks = []
+    for l in rows('''SELECT l.id,l.title,l.unlock_day,l.block_id FROM km_lessons l JOIN km_blocks b ON b.id=l.block_id
+                     WHERE l.published=1 AND b.published=1 AND l.task<>'' AND l.task_required=1 AND l.drill_tag IS NULL ORDER BY b.order_num,l.order_num'''):
+        st, sid = _status([x for x in subs if x['kind'] == 'task' and x['lesson_id'] == l['id']])
+        if st == 'todo' and (day is None or day < int(l['unlock_day'])):
+            st = 'locked'
+        it = item('task:%d' % l['id'], l['title'], st, sid, unlock_date(a, l) or '')
+        it['lesson_id'] = l['id']
+        tasks.append(it)
+    sections = [{'key': 'effects', 'title': 'Объёмы и эффекты', 'items': eff}, {'key': 'speed', 'title': 'Скорость', 'items': speed},
+                {'key': 'other', 'title': 'Носка и клиентка', 'items': other}, {'key': 'tasks', 'title': 'Задания к урокам', 'items': tasks}]
+    allit = eff + speed + other + tasks
+    done = sum(1 for x in allit if x['status'] == 'done')
+    out = {'sections': sections, 'done': done, 'total': len(allit), 'complete': bool(allit) and done == len(allit),
+           'tasks_complete': bool(tasks) and all(x['status'] == 'done' for x in tasks),
+           'end_date': end.isoformat() if end else None, 'days_left': (end - today()).days if end else None,
+           'certificate_at': a.get('certificate_at'), 'course': course, 'course_label': COURSE_LABEL[course]}
+    if out['complete'] and not a.get('certificate_at') and a.get('id'):
+        with conn() as c:
+            c.execute('UPDATE km_accounts SET certificate_at=? WHERE id=?', (today().isoformat(), a['id']))
+        out['certificate_at'] = today().isoformat()
+    return out
 
 
 def lesson_state(l, a, day, watched, unlocked_drills):
@@ -265,18 +344,27 @@ def me(a):
     daily = {x['item'] for x in rows('SELECT item FROM km_daily WHERE account_id=? AND day=?', (a['id'], t))}
     nxt = next((l for l in ls if l['state'] == 'open' and not l['drill_tag']), None)
     sub_today = row("SELECT id FROM km_submissions WHERE account_id=? AND kind='work' AND date(created_at)=date('now')", (a['id'],))
-    last_review = row("SELECT id,volume,review_text,review_voice,review_tags,reviewed_at,seen_at FROM km_submissions WHERE account_id=? AND status='reviewed' ORDER BY reviewed_at DESC LIMIT 1", (a['id'],))
+    last_review = row("SELECT id,kind,volume,effect,verdict,review_text,review_voice,review_tags,reviewed_at,seen_at FROM km_submissions WHERE account_id=? AND status='reviewed' ORDER BY reviewed_at DESC LIMIT 1", (a['id'],))
     if last_review:
         last_review['review_tags'] = json.loads(last_review['review_tags'] or '[]')
     unseen = row("SELECT COUNT(*) n FROM km_submissions WHERE account_id=? AND status='reviewed' AND seen_at IS NULL", (a['id'],))['n']
     drills = rows('''SELECT l.id,l.title,l.drill_tag FROM km_drill_unlocks d JOIN km_lessons l ON l.id=d.lesson_id
                      WHERE d.account_id=? ORDER BY d.created_at DESC''', (a['id'],))
     started = day is not None and day >= 1
+    req = requirements(a)
+    mon = today() - dt.timedelta(days=today().weekday())
+    wk = [mon + dt.timedelta(days=i) for i in range(7)]
+    bund = {x['day'] for x in rows("SELECT day FROM km_daily WHERE account_id=? AND item='bundles' AND day>=?", (a['id'], mon.isoformat()))}
+    wsubs = rows("SELECT date(created_at) d FROM km_submissions WHERE account_id=? AND kind IN ('work','client') AND date(created_at)>=?", (a['id'], mon.isoformat()))
+    wdays = {x['d'] for x in wsubs}
     out = {
-        'account': {k: a.get(k) for k in ('id', 'name', 'email', 'start_date', 'goal', 'master_awarded')},
+        'account': {k: a.get(k) for k in ('id', 'name', 'email', 'start_date', 'goal', 'master_awarded', 'course')},
         'is_admin': is_admin(a), 'day': day, 'program_days': PROGRAM_DAYS,
         'stage': 'internship' if started else ('practice' if a.get('start_date') else 'theory'),
-        'keys': keys_for(a, day), 'keys_seen': a.get('keys_seen') or 0, 'theory': theory_state(a),
+        'week': min(WEEKS, (day - 1) // 7 + 1) if started else 0, 'weeks': WEEKS, 'reqs': req,
+        'week_works': len(wsubs), 'week_target': WEEK_WORKS,
+        'week_days': [{'date': d.isoformat(), 'bundles': d.isoformat() in bund, 'work': d.isoformat() in wdays} for d in wk],
+        'keys': keys_for(a, day, req), 'keys_seen': a.get('keys_seen') or 0, 'theory': theory_state(a),
         'today': {'lesson': nxt, 'bundles': 'bundles' in daily, 'report': bool(sub_today)},
         'blocks': blocks, 'last_review': last_review, 'unseen_reviews': unseen, 'drills': drills, 'tags': TAGS,
         'schedule': rows('SELECT * FROM academy_schedule WHERE user_id=? ORDER BY event_date,event_time,order_num,id', (int(a['uid']),)),
@@ -313,7 +401,7 @@ def lesson_detail(a, lid):
         if s['state'] == 'open' and s['id'] in watched and not s.get('drill_tag'):
             s['state'] = 'done'
         s['unlock_date'] = unlock_date(a, s)
-    l['my_submissions'] = rows("SELECT id,status,created_at FROM km_submissions WHERE account_id=? AND lesson_id=? ORDER BY created_at DESC", (a['id'], lid))
+    l['my_submissions'] = rows("SELECT id,status,verdict,created_at FROM km_submissions WHERE account_id=? AND lesson_id=? ORDER BY id DESC", (a['id'], lid))
     return l, ''
 
 
@@ -407,7 +495,9 @@ def handle_get(h, path, query):
     if path == '/api/km/admin/queue':
         qs = rows("SELECT s.*,a.name student_name FROM km_submissions s JOIN km_accounts a ON a.id=s.account_id WHERE s.status='new' ORDER BY s.created_at")
         done = rows("SELECT s.*,a.name student_name FROM km_submissions s JOIN km_accounts a ON a.id=s.account_id WHERE s.status='reviewed' ORDER BY s.reviewed_at DESC LIMIT 30")
+        auto = rows("SELECT s.*,a.name student_name FROM km_submissions s JOIN km_accounts a ON a.id=s.account_id WHERE s.status='auto' ORDER BY s.created_at DESC LIMIT 30")
         h.j({'new': [dict(submission_out(x), student_name=x['student_name']) for x in qs],
+             'auto': [dict(submission_out(x), student_name=x['student_name']) for x in auto],
              'done': [dict(submission_out(x), student_name=x['student_name']) for x in done]}); return True
     if path == '/api/km/admin/students':
         st = rows("SELECT * FROM km_accounts WHERE role='student' ORDER BY COALESCE(start_date,'9999') DESC,name")
@@ -416,6 +506,10 @@ def handle_get(h, path, query):
             s['works'] = row("SELECT COUNT(*) n FROM km_submissions WHERE account_id=? AND kind='work'", (s['id'],))['n']
             s['waiting'] = row("SELECT COUNT(*) n FROM km_submissions WHERE account_id=? AND status='new'", (s['id'],))['n']
             s['theory'] = theory_state(s)
+            r = requirements(s)
+            s['req'] = {'done': r['done'], 'total': r['total'], 'complete': r['complete'], 'end_date': r['end_date'],
+                        'days_left': r['days_left'], 'sections': r['sections'], 'course_label': r['course_label']}
+            s['week'] = min(WEEKS, (s['day'] - 1) // 7 + 1) if s['day'] and s['day'] >= 1 else 0
         h.j(st); return True
     if path == '/api/km/admin/content':
         bl = rows('SELECT * FROM km_blocks ORDER BY order_num')
@@ -472,19 +566,32 @@ def handle_post(h, path):
             c.execute('UPDATE km_accounts SET goal=? WHERE id=?', (str(d.get('goal', ''))[:2000], aid))
         h.j({'ok': True}); return True
     if path == '/api/km/submit':
-        kind = d.get('kind') if d.get('kind') in ('work', 'task', 'wear', 'question') else 'work'
+        kind = d.get('kind') if d.get('kind') in ('work', 'task', 'wear', 'question', 'client') else 'work'
         photos = [p for p in (d.get('photos') or []) if str(p).startswith('runtime:')][:10]
         note = str(d.get('self_note', '')).strip()[:4000]
-        if kind in ('work', 'wear') and not photos:
+        if kind in ('work', 'wear', 'client') and not photos:
             h.j({'error': 'Добавьте хотя бы одно фото'}, 400); return True
         if kind == 'question' and not note:
             h.j({'error': 'Напишите вопрос'}, 400); return True
         tags = [t for t in (d.get('self_tags') or []) if t in TAGS]
+        lid = int(d['lesson_id']) if d.get('lesson_id') else None
+        effect = str(d.get('effect') or '').strip()[:40]
+        try:
+            tsec = max(0, min(12 * 3600, int(d.get('timer_sec') or 0))) or None
+        except (TypeError, ValueError):
+            tsec = None
+        wtime = f'{tsec // 3600}:{tsec % 3600 // 60:02d}' if tsec else str(d.get('work_time', ''))[:20]
+        status, verdict = 'new', None
+        if kind == 'task' and lid:
+            l = row('SELECT task_check FROM km_lessons WHERE id=?', (lid,))
+            if l and not l['task_check']:
+                status, verdict = 'auto', 'accepted'   # written task: counted at once, Аня may still send it back
         with conn() as c:
-            sid = c.execute('''INSERT INTO km_submissions(account_id,kind,lesson_id,volume,work_time,photos,self_tags,self_note)
-                VALUES(?,?,?,?,?,?,?,?)''', (aid, kind, int(d['lesson_id']) if d.get('lesson_id') else None, str(d.get('volume', ''))[:40],
-                                             str(d.get('work_time', ''))[:20], json.dumps(photos), json.dumps(tags, ensure_ascii=False), note)).lastrowid
-        h.j({'ok': True, 'id': sid}); return True
+            sid = c.execute('''INSERT INTO km_submissions(account_id,kind,lesson_id,volume,work_time,photos,self_tags,self_note,effect,mannequin,timer_sec,time_manual,status,verdict)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', (aid, kind, lid, effect or str(d.get('volume', ''))[:40], wtime, json.dumps(photos),
+                                                       json.dumps(tags, ensure_ascii=False), note, effect or None, 1 if d.get('mannequin') else 0,
+                                                       tsec, 1 if d.get('time_manual') else 0, status, verdict)).lastrowid
+        h.j({'ok': True, 'id': sid, 'status': status}); return True
     if not is_admin(a):
         h.j({'error': 'Нет доступа'}, 403); return True
     return _admin_post(h, path, d, a)
@@ -527,9 +634,12 @@ def _admin_post(h, path, d, a):
             h.j({'error': 'Не найдено'}, 404); return True
         tags = [{'tag': t['tag'], 'verdict': t.get('verdict', 'agree')} for t in (d.get('tags') or []) if t.get('tag') in TAGS]
         voice = str(d.get('voice') or '')
+        verdict = d.get('verdict') if d.get('verdict') in ('accepted', 'redo') else None
+        if s['kind'] == 'question':
+            verdict = None
         with conn() as c:
-            c.execute('''UPDATE km_submissions SET status='reviewed',review_text=?,review_voice=?,review_tags=?,reviewed_at=CURRENT_TIMESTAMP,seen_at=NULL
-                WHERE id=?''', (str(d.get('text', ''))[:6000], voice if voice.startswith('runtime:') else '', json.dumps(tags, ensure_ascii=False), sid))
+            c.execute('''UPDATE km_submissions SET status='reviewed',verdict=?,review_text=?,review_voice=?,review_tags=?,reviewed_at=CURRENT_TIMESTAMP,seen_at=NULL
+                WHERE id=?''', (verdict, str(d.get('text', ''))[:6000], voice if voice.startswith('runtime:') else '', json.dumps(tags, ensure_ascii=False), sid))
             for t in tags:
                 for l in c.execute('SELECT id FROM km_lessons WHERE drill_tag=? AND published=1', (t['tag'],)).fetchall():
                     c.execute('INSERT OR IGNORE INTO km_drill_unlocks(account_id,lesson_id,submission_id) VALUES(?,?,?)', (s['account_id'], l['id'], sid))
@@ -540,6 +650,7 @@ def _admin_post(h, path, d, a):
         email = str(d.get('email', '')).strip().lower() or None
         start = str(d.get('start_date') or '').strip() or None
         tg = int(d['tg_user_id']) if str(d.get('tg_user_id') or '').strip().isdigit() else None
+        course = d.get('course') if d.get('course') in EFFECTS else 'vip'
         if not name:
             h.j({'error': 'Введите имя'}, 400); return True
         if start:
@@ -550,15 +661,15 @@ def _admin_post(h, path, d, a):
         try:
             with conn() as c:
                 if sid:
-                    c.execute('UPDATE km_accounts SET name=?,email=?,start_date=?,note=? WHERE id=?', (name, email, start, str(d.get('note', '')), sid))
+                    c.execute('UPDATE km_accounts SET name=?,email=?,start_date=?,note=?,course=? WHERE id=?', (name, email, start, str(d.get('note', '')), course, sid))
                     if tg:
                         c.execute('UPDATE km_accounts SET tg_user_id=? WHERE id=? AND tg_user_id IS NULL', (tg, sid))
                 else:
                     uid = tg or new_uid(c)
                     if c.execute('SELECT id FROM km_accounts WHERE uid=?', (uid,)).fetchone():
                         h.j({'error': 'Эта ученица уже есть в списке'}, 400); return True
-                    sid = c.execute('''INSERT INTO km_accounts(email,name,tg_user_id,uid,start_date,login_code,invite_token,note)
-                        VALUES(?,?,?,?,?,?,?,?)''', (email, name, tg, uid, start, code6(), secrets.token_urlsafe(18), str(d.get('note', '')))).lastrowid
+                    sid = c.execute('''INSERT INTO km_accounts(email,name,tg_user_id,uid,start_date,login_code,invite_token,note,course)
+                        VALUES(?,?,?,?,?,?,?,?,?)''', (email, name, tg, uid, start, code6(), secrets.token_urlsafe(18), str(d.get('note', '')), course)).lastrowid
                     ensure_student_row(c, uid, name)
         except sqlite3.IntegrityError:
             h.j({'error': 'Такая почта уже есть у другой ученицы'}, 400); return True
@@ -572,6 +683,13 @@ def _admin_post(h, path, d, a):
             if d.get('new_code'):
                 c.execute('UPDATE km_accounts SET login_code=?,invite_token=? WHERE id=?', (code6(), secrets.token_urlsafe(18), sid))
                 c.execute('DELETE FROM km_sessions WHERE account_id=?', (sid,))
+        h.j({'ok': True}); return True
+    if path == '/api/km/admin/student/extend':
+        days = int(d.get('days') or 0)
+        if days not in (-30, -14, -7, 7, 14, 30):
+            h.j({'error': 'Неверный срок'}, 400); return True
+        with conn() as c:
+            c.execute('UPDATE km_accounts SET extend_days=MAX(0,extend_days+?) WHERE id=?', (days, int(d['id'])))
         h.j({'ok': True}); return True
     if path == '/api/km/admin/block/save':
         bid = int(d.get('id') or 0)
@@ -588,7 +706,7 @@ def _admin_post(h, path, d, a):
     if path == '/api/km/admin/lesson/save':
         lid = int(d.get('id') or 0)
         f = {k: d.get(k) for k in ('block_id', 'order_num', 'title', 'subtitle', 'duration_min', 'video_url', 'video_file', 'konspekt', 'task',
-                                   'task_required', 'unlock_day', 'drill_tag', 'published')}
+                                   'task_required', 'unlock_day', 'drill_tag', 'published', 'task_check')}
         if not str(f['title'] or '').strip():
             h.j({'error': 'Название обязательно'}, 400); return True
         f['drill_tag'] = f['drill_tag'] if f['drill_tag'] in TAGS else None
@@ -597,6 +715,7 @@ def _admin_post(h, path, d, a):
         f['duration_min'] = int(f['duration_min']) if str(f['duration_min'] or '').isdigit() else None
         f['task_required'] = 1 if f['task_required'] in (True, 1, '1', None) else 0
         f['published'] = 0 if f['published'] in (False, 0, '0') else 1
+        f['task_check'] = 1 if f['task_check'] in (True, 1, '1') else 0
         cols = list(f)
         with conn() as c:
             if lid:
