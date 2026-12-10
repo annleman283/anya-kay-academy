@@ -119,6 +119,9 @@ CREATE TABLE IF NOT EXISTS km_submissions(id INTEGER PRIMARY KEY AUTOINCREMENT,a
 CREATE TABLE IF NOT EXISTS km_drill_unlocks(account_id INTEGER NOT NULL,lesson_id INTEGER NOT NULL,submission_id INTEGER,
  created_at TEXT DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(account_id,lesson_id));
 ''')
+        cols = {r[1] for r in c.execute('PRAGMA table_info(km_accounts)').fetchall()}
+        if 'keys_seen' not in cols:
+            c.execute('ALTER TABLE km_accounts ADD COLUMN keys_seen INTEGER NOT NULL DEFAULT 0')
         if not c.execute('SELECT COUNT(*) n FROM km_blocks').fetchone()['n']:
             seed(c)
 
@@ -215,8 +218,8 @@ def theory_state(a):
 
 def keys_for(a, day):
     th = theory_state(a)
-    k1 = th['complete']
     k2 = day is not None and day >= 1
+    k1 = th['complete'] or k2  # on internship theory and practice are done
     k3 = 'full' if (day or 0) > PROGRAM_DAYS or a.get('master_awarded') else ('half' if k2 else 'off')
     return [{'name': 'Теория', 'state': 'full' if k1 else ('half' if th['done'] else 'off')},
             {'name': 'Практика', 'state': 'full' if k2 else 'off'},
@@ -273,7 +276,7 @@ def me(a):
         'account': {k: a.get(k) for k in ('id', 'name', 'email', 'start_date', 'goal', 'master_awarded')},
         'is_admin': is_admin(a), 'day': day, 'program_days': PROGRAM_DAYS,
         'stage': 'internship' if started else ('practice' if a.get('start_date') else 'theory'),
-        'keys': keys_for(a, day), 'theory': theory_state(a),
+        'keys': keys_for(a, day), 'keys_seen': a.get('keys_seen') or 0, 'theory': theory_state(a),
         'today': {'lesson': nxt, 'bundles': 'bundles' in daily, 'report': bool(sub_today)},
         'blocks': blocks, 'last_review': last_review, 'unseen_reviews': unseen, 'drills': drills, 'tags': TAGS,
         'schedule': rows('SELECT * FROM academy_schedule WHERE user_id=? ORDER BY event_date,event_time,order_num,id', (int(a['uid']),)),
@@ -458,6 +461,11 @@ def handle_post(h, path):
                 c.execute('INSERT OR IGNORE INTO km_daily(account_id,day,item) VALUES(?,?,?)', (aid, t, item))
             else:
                 c.execute('DELETE FROM km_daily WHERE account_id=? AND day=? AND item=?', (aid, t, item))
+        h.j({'ok': True}); return True
+    if path == '/api/km/keyseen':
+        n = max(0, min(4, int(d.get('n') or 0)))
+        with conn() as c:
+            c.execute('UPDATE km_accounts SET keys_seen=? WHERE id=?', (n, aid))
         h.j({'ok': True}); return True
     if path == '/api/km/goal':
         with conn() as c:

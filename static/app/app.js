@@ -143,6 +143,9 @@ async function viewHome() {
    <div style="position:relative;z-index:1">${body}${installBanner()}</div>`);
   $app.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { STAGE = b.dataset.st; viewHome(); });
   bindHome();
+  const full = ME.keys.filter(k => k.state === 'full').length;
+  const lastFull = ME.keys.map(k => k.state).lastIndexOf('full');
+  if (full > (ME.keys_seen || 0) && lastFull >= 0 && !document.querySelector('.kc')) keyCeremony(lastFull);
 }
 function homeLine() {
   if (ME.day && ME.day >= 1) return `Вы на этапе «Стажировка», день ${Math.min(ME.day, ME.program_days)} из ${ME.program_days}.<br>${ME.today.lesson ? 'Сегодня урок и отчёт о работе.' : 'Все уроки открыты, продолжайте практиковаться.'}`;
@@ -228,6 +231,27 @@ function bindHome() {
    });
 
   const ib = document.getElementById('inst'); if (ib) ib.onclick = showInstall;
+}
+const KC_TXT = [['Ключ «Теория»', 'Теория пройдена.<br>Впереди практика с Аней'], ['Ключ «Практика»', 'Практика позади.<br>Впереди стажировка'],
+  ['Ключ «Стажировка»', 'Стажировка пройдена.<br>Остался последний ключ'], ['Ключ Master', 'Все задания сданы.<br>Теперь вы KEY MASTER']];
+function keyCeremony(i) {
+  const [title, line] = KC_TXT[i] || KC_TXT[0];
+  const el = document.createElement('div'); el.className = 'kc';
+  el.innerHTML = `<video playsinline preload="auto" src="img/key-ceremony.mp4"></video>
+   <div class="kc-start"><img src="img/key.png" alt=""><div class="lbl">Аня приготовила для вас</div><div class="caps">Новый ключ</div><button class="pill" id="kcgo">Открыть</button></div>
+   <div class="kc-end"><div class="lbl">Этап пройден</div><div class="caps">${title}</div><div class="p">${line}</div>
+    <div class="mk4">${ME.keys.map((k, j) => `<i class="${j <= i ? 'full' : k.state}${j === i ? ' now' : ''}"><img src="img/key.png" alt=""></i>`).join('')}</div>
+    <button class="pill" id="kcok">Дальше</button></div>`;
+  document.body.appendChild(el);
+  const v = el.querySelector('video'), end = () => el.classList.add('end');
+  v.addEventListener('timeupdate', () => { if (v.currentTime > 6.2) end(); });
+  v.addEventListener('ended', end); v.addEventListener('error', end);
+  el.querySelector('#kcgo').onclick = () => { el.classList.add('play'); const p = v.play(); if (p && p.catch) p.catch(end); };
+  el.querySelector('#kcok').onclick = async () => {
+    el.classList.add('out'); setTimeout(() => el.remove(), 500);
+    ME.keys_seen = ME.keys.filter(k => k.state === 'full').length;
+    try { await api('/api/km/keyseen', { body: { n: ME.keys_seen } }); } catch (e) {}
+  };
 }
 function progHtml(d, P) {
   const n = ME.keys.filter(k => k.state === 'full').length;
