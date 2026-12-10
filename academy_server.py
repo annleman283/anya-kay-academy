@@ -1,6 +1,7 @@
 import base64,hashlib,hmac,json,mimetypes,os,random,re,sqlite3,time,urllib.parse,urllib.request,uuid
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from pathlib import Path
+import km
 
 BASE=Path(__file__).parent; STATIC=BASE/'static'; DB_PATH=os.getenv('DB_PATH',str(BASE/'lessons.db'))
 BOT_TOKEN=os.getenv('BOT_TOKEN',''); PORT=int(os.getenv('PORT','8080')); DEV_USER_ID=int(os.getenv('DEV_USER_ID','0') or 0)
@@ -86,6 +87,10 @@ def verify_academy_query(path):
  except:return None
 
 def user(h):
+ kt=h.get('X-KM-Token','')
+ if kt:
+  kuid,ka=km.uid_for_token(kt)
+  if kuid:return {'id':kuid,'first_name':ka.get('name') or 'Ученица','username':'','_auth_reason':'km_token'}
  raw=h.get('X-Telegram-Init-Data','')
  u,reason=verify_detail(raw)
  if u:
@@ -137,6 +142,7 @@ class H(SimpleHTTPRequestHandler):
  def translate_path(self,p):
   clean=urllib.parse.urlparse(p).path
   if clean=='/':clean='/index.html'
+  if clean in('/app','/app/'):clean='/app/index.html'
   return str(STATIC/clean.lstrip('/'))
  def j(self,o,s=200):
   b=json.dumps(o,ensure_ascii=False).encode(); self.send_response(s); self.send_header('Content-Type','application/json; charset=utf-8'); self.send_header('Cache-Control','no-store'); self.end_headers(); self.wfile.write(b)
@@ -168,6 +174,7 @@ class H(SimpleHTTPRequestHandler):
   self.end_headers(); self.wfile.write(data)
  def do_GET(self):
   p=urllib.parse.urlparse(self.path); uid,u=self.who()
+  if km.handle_get(self,p.path,p.query):return
   if p.path=='/health':return self.j({'ok':True,'db':db_ready(),'version':'2.9-safe-fixes'})
   if p.path=='/api/bootstrap':return self.j(bootstrap(uid,u.get('first_name') or 'Ученица',u.get('_auth_reason','')))
   if p.path.startswith('/api/lesson/'):
@@ -257,6 +264,7 @@ class H(SimpleHTTPRequestHandler):
   return super().do_GET()
  def do_POST(self):
   p=urllib.parse.urlparse(self.path).path; uid,u=self.who()
+  if km.handle_post(self,p):return
   if not uid:return self.j({'error':'Открой приложение внутри Telegram для сохранения данных'},401)
   ensure_tables()
   if p=='/api/admin/upload-file':
@@ -422,4 +430,7 @@ class H(SimpleHTTPRequestHandler):
   return self.j({'error':'not_found'},404)
 
 if __name__=='__main__':
- ensure_tables(); print(f'ANYA KAY Academy v2.9 SAFE FIXES on :{PORT} | DB={DB_PATH}'); ThreadingHTTPServer(('0.0.0.0',PORT),H).serve_forever()
+ ensure_tables()
+ try:km.ensure_tables()
+ except Exception as e:print('km init error',e)
+ print(f'ANYA KAY Academy v2.9 SAFE FIXES on :{PORT} | DB={DB_PATH}'); ThreadingHTTPServer(('0.0.0.0',PORT),H).serve_forever()

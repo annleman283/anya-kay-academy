@@ -1,0 +1,17 @@
+{
+  "name": "KEY MASTER · Anya Key",
+  "short_name": "KEY MASTER",
+  "description": "Академия востребованных lash-мастеров",
+  "lang": "ru",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F1E9E0",
+  "theme_color": "#F1E9E0",
+  "icons": [
+    {"src": "/app/img/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/app/img/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/app/img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
