@@ -93,7 +93,7 @@ function sideProgress() {
   const d = ME.day, P = ME.program_days;
   const line = d && d >= 1 ? `Стажировка · день ${Math.min(d, P)} из ${P}` : ME.account.start_date ? `Стажировка с ${fdate(ME.account.start_date)}` : 'Теория';
   const pct = d && d >= 1 ? Math.min(100, Math.round(d / P * 100)) : (ME.theory.total ? Math.round(ME.theory.done / ME.theory.total * 100) : 0);
-  return `<div class="lbl">Ваш путь</div><div class="keys" style="gap:8px">${ME.keys.map(k => `<div class="k ${k.state}" style="height:50px" title="${esc(k.name)}"><img src="/app/img/key.png" style="height:12px" alt=""></div>`).join('')}</div>
+  return `<div class="lbl">Ваш путь</div><div class="keys" data-keys style="gap:8px;cursor:pointer" title="Четыре ключа">${ME.keys.map(k => `<div class="k ${k.state}" style="height:50px" title="${esc(k.name)}"><img src="/app/img/key.png" style="height:12px" alt=""></div>`).join('')}</div>
    <div class="small" style="margin-top:12px;color:var(--text)">${line}</div><div class="bar" style="margin-top:10px"><i style="width:${pct}%"></i></div>
    <a href="#/me" style="display:flex;align-items:center;gap:12px;margin-top:26px"><div class="ava">${esc((ME.account.name || 'K')[0])}</div><div style="font:500 14px Manrope">${esc(ME.account.name)}<div class="small">Профиль и настройки</div></div></a>`;
 }
@@ -129,7 +129,6 @@ async function viewHome() {
   await loadMe();
   if (!STAGE) STAGE = ME.stage;
   const first = (ME.account.name || '').split(' ')[0];
-  const seg = [['theory', 'Теория', ME.keys[0].state === 'full'], ['practice', 'Практика', ME.keys[1].state === 'full'], ['internship', 'Стажировка', false]];
   let body = '';
   if (STAGE === 'internship') body = homeInternship();
   else if (STAGE === 'practice') body = homePractice();
@@ -139,9 +138,9 @@ async function viewHome() {
    <img class="hide-m hero-cut" src="/app/img/anya-cut8.webp" alt="">
    <div class="hero"><div class="hello"><div class="scrp">${greeting()}</div><div class="caps">${esc(first)}</div>
     <div class="p hide-m" style="margin-top:14px">${homeLine()}</div></div>
-   <div class="seg">${seg.map(([k, t, ok]) => `<button data-st="${k}" class="${STAGE === k ? 'on' : ''}">${ok ? '✓ ' : ''}${t}</button>`).join('')}</div>
-   ${installBanner()}</div>
-   <div style="position:relative;z-index:1">${body}</div>`);
+   ${STAGE !== ME.stage ? `<button class="pill ghostp" data-st="${ME.stage}" style="margin-top:16px">← ${ME.stage === 'internship' ? 'К стажировке' : ME.stage === 'practice' ? 'К практике' : 'К теории'}</button>` : ''}
+   </div>
+   <div style="position:relative;z-index:1">${body}${installBanner()}</div>`);
   $app.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { STAGE = b.dataset.st; viewHome(); });
   bindHome();
 }
@@ -152,16 +151,14 @@ function homeLine() {
 }
 function installBanner() {
   if (isStandalone() || localStorage.getItem('km_inst_hide')) return '';
-  return `<button class="card notice" id="inst" style="width:100%;text-align:left;margin-top:16px"><div class="ic">${svg('share')}</div>
+  return `<button class="card notice hide-d" id="inst" style="width:100%;text-align:left;margin-top:12px"><div class="ic">${svg('share')}</div>
    <div class="grow"><div style="font:600 14px Manrope">Добавьте на экран «Домой»</div><div class="small">Приложение откроется с иконкой, как обычное</div></div></button>`;
 }
 function homeInternship() {
   const t = ME.today, L = t.lesson, P = ME.program_days, d = Math.min(ME.day, P);
   const coverOf = L ? (ME.blocks.find(b => b.id === L.block_id) || {}).cover : '';
   let goal = '';
-  if (!ME.account.goal) goal = `<div class="card" style="padding:18px;margin-top:22px"><div class="lbl">Ваша цель на месяц</div>
-     <div class="p" style="margin:8px 0 12px">Чего вы хотите через месяц: клиентки, скорость, доход? В конце сравним.</div>
-     <textarea class="field" id="goal" placeholder="Например: 5 платных клиенток и классика за 2:30"></textarea><button class="btn sm" id="goalb">Сохранить цель</button></div>`;
+  if (!ME.account.goal) goal = `<button class="card row" id="goalb" style="width:100%;text-align:left;margin-top:12px"><div class="num">✦</div><div class="tt">Ваша цель на месяц<small>Одна строка. В конце стажировки сравним</small></div>${stRow('open')}</button>`;
   const today = `<div class="acc today">${L ? `<img class="ph" src="/app/${esc(coverOf || 'img/c-kafe.jpg')}" alt="">` : ''}
      <div class="grow"><div class="lbl">Сегодня${L && L.duration_min ? ' · урок · ' + L.duration_min + ' мин' : ''}</div>
       <div class="caps" style="font-size:21px;margin-top:6px">${L ? esc(L.title) : 'Практика'}</div>
@@ -170,17 +167,16 @@ function homeInternship() {
       <a class="tk" href="#/report"><span class="ck ${t.report ? 'ok' : ''}"></span>Отчёт о работе</a>
       <a class="pill" style="margin-top:12px" href="${L ? '#/lesson/' + L.id : '#/report'}">${L ? 'Продолжить' : 'Сдать работу'}</a></div></div>`;
   const rv = ME.last_review;
-  const review = rv ? `<a class="card" href="#/work/${rv.id}" style="display:block;padding:18px 20px"><div class="lbl">Последний разбор ${!rv.seen_at ? '<span class="badge" style="margin-left:6px">новый</span>' : ''}</div>
+  const dr = ME.drills[0];
+  const review = rv ? `<div class="card" style="padding:18px 20px"><a href="#/work/${rv.id}" style="display:block"><div class="lbl">Аня проверила вашу работу ${!rv.seen_at ? '<span class="badge" style="margin-left:6px">новое</span>' : ''}</div>
      ${rv.review_voice ? `<div style="display:flex;align-items:center;gap:12px;margin-top:14px"><div class="pbtn"></div>${waveHtml()}</div>` : ''}
      <div style="font:500 15px Manrope;margin-top:14px">Работа${rv.volume ? ' · ' + esc(rv.volume) : ''}</div>
-     <div class="small" style="margin-top:4px">${esc(reviewSummary(rv))}</div></a>` : '';
-  const drill = ME.drills.length ? `<a class="drill" href="#/lesson/${ME.drills[0].id}" style="margin-top:12px"><img src="/app/img/c-trenazhery.jpg" alt=""><div class="in"><div class="lbl">Для вас открыт тренажёр</div>
+     <div class="small" style="margin-top:4px">${esc(reviewSummary(rv))}</div></a>
+     ${dr ? `<a class="drow" href="#/lesson/${dr.id}"><img src="img/c-trenazhery.jpg" alt=""><div class="grow"><div class="lbl">Тренажёр для вас</div><div style="font:500 15px Manrope;margin-top:3px">${esc(dr.title)}</div></div>${stRow('open')}</a>` : ''}</div>` : '';
+  const drill = !rv && dr ? `<a class="drill" href="#/lesson/${ME.drills[0].id}" style="margin-top:12px"><img src="/app/img/c-trenazhery.jpg" alt=""><div class="in"><div class="lbl">Для вас открыт тренажёр</div>
       <div class="caps">${esc(ME.drills[0].title)}</div><div class="p" style="margin-top:4px">Аня отметила это в вашей работе</div><span class="pill" style="margin-top:auto;align-self:flex-start">Начать</span></div></a>` : '';
-  return `<div class="path"><div><div class="lbl">Ваш путь</div><div class="small" style="margin-top:6px">${ME.keys.filter(k => k.state === 'full').length} ${plural(ME.keys.filter(k => k.state === 'full').length, 'ключ', 'ключа', 'ключей')} из четырёх</div></div>
-     <div class="daynum"><b>${String(d).padStart(2, '0')}</b><span> / ${P} ${plural(P, 'день', 'дня', 'дней')}</span></div></div>
-   ${keysHtml()}${goal}
-   <div class="sec desk2"><div><span class="lbl" style="display:block;margin-bottom:10px">Сегодня</span>${today}</div><div>${review || drill ? `<span class="lbl hide-m" style="display:block;margin-bottom:10px">&nbsp;</span>` : ''}${review}${drill}</div></div>
-   <div class="sec"><span class="lbl">Блоки</span>${coversHtml()}</div>`;
+  return `${progHtml(d, P)}
+   <div class="sec desk2"><div>${today}${goal}</div><div>${review}${drill}</div></div>`;
 }
 const reviewSummary = rv => {
   const ag = (rv.review_tags || []).filter(t => t.verdict !== 'added').map(t => t.tag), ad = (rv.review_tags || []).filter(t => t.verdict === 'added').map(t => t.tag);
@@ -195,8 +191,7 @@ function coversHtml() {
 }
 function homePractice() {
   const ev = ME.schedule || [];
-  return `<div class="sec">${keysHtml()}</div>
-   <div class="sec"><span class="lbl">Мой график</span>${ev.length ? ev.map(e => `<div class="card row" style="cursor:default"><div class="num" style="width:auto;font-size:26px;min-width:44px">${new Date(e.event_date + 'T12:00').getDate()}</div>
+  return `<div class="sec"><span class="lbl">Мой график</span>${ev.length ? ev.map(e => `<div class="card row" style="cursor:default"><div class="num" style="width:auto;font-size:26px;min-width:44px">${new Date(e.event_date + 'T12:00').getDate()}</div>
      <div class="tt">${esc(e.title)}<small>${fdate(e.event_date)}${e.event_time ? ' · ' + esc(e.event_time) : ''}${e.notes ? ' · ' + esc(e.notes) : ''}</small></div></div>`).join('') : '<div class="card" style="padding:18px"><div class="p">Аня добавит сюда даты практики.</div></div>'}</div>
    <div class="sec"><div class="acc" style="padding:20px"><div class="lbl">Где проходит практика</div>
     <div class="caps" style="font-size:22px;margin-top:8px">al. Prymasa Tysiąclecia 46</div>
@@ -215,7 +210,8 @@ async function homeTheory() {
      <div class="caps" style="font-size:24px;margin-top:8px">${esc(theoryTitle(cur))}</div><div class="p" style="margin-top:6px">Видео, материалы и тест</div><span class="pill" style="margin-top:14px">Продолжить</span></a></div>` : ''}
    <div class="sec"><span class="lbl">Уроки теории</span>${ls.map(l => `<a class="row ${l.state === 'current' ? 'cur' : ''} ${l.state === 'locked' ? 'dim' : ''}" href="${l.state === 'locked' ? 'javascript:void 0' : '#/theory/' + l.id}" ${l.state === 'locked' ? 'data-locked' : ''}>
      <div class="num">${l.display_num ? ROMAN[l.display_num] || l.display_num : '0'}</div><div class="tt">${esc(theoryTitle(l))}<small>${l.state === 'done' ? 'Пройден' : l.state === 'current' ? 'Сейчас' : 'Откроется после теста'}</small></div>${stRow(l.state === 'current' ? 'open' : l.state)}</a>`).join('')}
-    <a class="row ${pr.final_passed ? '' : ''}" href="#/final"><div class="num">✦</div><div class="tt">Итоговый тест<small>${pr.final_passed ? 'Сдан' : '24 вопроса · проходной балл 70%'}</small></div>${stRow(pr.final_passed ? 'done' : 'open')}</a></div>`;
+    <a class="row" href="#/final"><div class="num">✦</div><div class="tt">Итоговый тест<small>${pr.final_passed ? 'Сдан' : '24 вопроса · проходной балл 70%'}</small></div>${stRow(pr.final_passed ? 'done' : 'open')}</a></div>
+   ${ME.stage === 'theory' && (ME.schedule || []).length ? `<div class="sec"><button class="row" data-st="practice" style="width:100%;text-align:left"><div class="num">✦</div><div class="tt">Практика<small>Даты и адрес</small></div>${stRow('open')}</button></div>` : ''}`;
 }
 const theoryTitle = l => String(l.title || '').replace(/^Урок\s*\d+\.\s*/, '');
 function bindHome() {
@@ -225,8 +221,27 @@ function bindHome() {
   });
   $app.querySelectorAll('[data-locked]').forEach(a => a.onclick = e => { e.preventDefault(); toast('Сначала пройдите тест предыдущего урока'); });
   const gb = document.getElementById('goalb');
-  if (gb) gb.onclick = async () => { const v = document.getElementById('goal').value.trim(); if (!v) return toast('Напишите свою цель'); await api('/api/km/goal', { body: { goal: v } }); toast('Цель сохранена'); viewHome(); };
+  if (gb) gb.onclick = () => sheet(`<div class="lbl">Стажировка</div><div class="caps" style="font-size:30px;margin-top:10px">Ваша цель</div>
+     <div class="p" style="margin:12px 0 14px">Чего вы хотите через месяц? Клиентки, скорость, уверенность. В конце сравним, что получилось.</div>
+     <textarea class="field" id="goal" placeholder="Например: 5 платных клиенток и классика за 2:30"></textarea><button class="btn" id="goals">Сохранить</button>`, (el, close) => {
+     el.querySelector('#goals').onclick = async () => { const v = el.querySelector('#goal').value.trim(); if (!v) return toast('Напишите свою цель'); await api('/api/km/goal', { body: { goal: v } }); close(); toast('Цель сохранена'); viewHome(); };
+   });
+
   const ib = document.getElementById('inst'); if (ib) ib.onclick = showInstall;
+}
+function progHtml(d, P) {
+  const n = ME.keys.filter(k => k.state === 'full').length;
+  return `<button class="card prog hide-d" data-keys><div class="top"><div class="daynum"><b>${String(d).padStart(2, '0')}</b><span> / ${P} ${plural(P, 'день', 'дня', 'дней')}</span></div>
+    <div class="mk4">${ME.keys.map(k => `<i class="${k.state}"><img src="img/key.png" alt=""></i>`).join('')}</div></div>
+    <div class="bar" style="margin-top:14px"><i style="width:${Math.min(100, Math.round(d / P * 100))}%"></i></div>
+    <div class="small" style="margin-top:10px">${n} ${plural(n, 'ключ', 'ключа', 'ключей')} из четырёх · что это?</div></button>`;
+}
+document.addEventListener('click', e => { if (ME && e.target.closest('[data-keys]')) showKeys(); });
+function showKeys() {
+  const txt = ['Теория: уроки и тесты до курса', 'Практика: шесть дней с Аней', 'Стажировка: месяц уроков и своих работ', 'Master: финальная работа и сертификат'];
+  sheet(`<div class="lbl">Ваш путь</div><div class="caps" style="font-size:30px;margin-top:10px">Четыре ключа</div>
+   <div style="margin-top:18px">${ME.keys.map((k, i) => `<div class="card hint" style="margin-bottom:8px"><div class="kk ${k.state}"><img src="img/key.png" alt=""></div><div class="p">${txt[i]}<div class="small">${k.state === 'full' ? 'Получен' : k.state === 'half' ? 'В процессе' : 'Впереди'}</div></div></div>`).join('')}</div>
+   <button class="btn ghostb" data-close style="margin-top:10px">Понятно</button>`);
 }
 function showInstall() {
   const ios = isIOS();

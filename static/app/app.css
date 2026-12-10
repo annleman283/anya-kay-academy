@@ -229,6 +229,18 @@ select.field{appearance:none}
 .copy{display:flex;align-items:center;gap:10px;padding:12px 14px;font-size:13px;word-break:break-all}
 
 /* desktop */
+/* v2: calmer home */
+.pill.ghostp{background:transparent;border:1px solid rgba(78,12,24,.25);color:var(--bd)}
+.prog{display:block;width:100%;text-align:left;padding:18px 20px;margin-top:22px}
+.prog .top{display:flex;align-items:flex-end;justify-content:space-between}
+.mk4{display:flex;gap:6px}
+.mk4 i,.kk{width:34px;height:34px;border-radius:17px;display:flex;align-items:center;justify-content:center;background:#F4ECE4;border:1px solid var(--line);flex:none}
+.mk4 img,.kk img{height:9px}
+.mk4 .off img,.kk.off img{filter:grayscale(1);opacity:.25}
+.mk4 .half img,.kk.half img{filter:grayscale(.45);opacity:.6}
+.drow{display:flex;align-items:center;gap:12px;margin-top:14px;padding:10px;border-radius:16px;background:#F4ECE4}
+.drow img{width:44px;height:44px;border-radius:12px;object-fit:cover;flex:none}
+.desk2>div>*+*{margin-top:12px}
 @media (min-width:960px){
  .side{display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:270px;padding:36px 28px 30px;background:rgba(251,247,242,.72);border-right:1px solid var(--line);z-index:40}
  .side .mk{font-size:22px}.side .mk img{height:22px}
@@ -240,8 +252,8 @@ select.field{appearance:none}
  .main{margin-left:270px;max-width:1100px;padding:40px 56px 80px}
  .main.narrow{max-width:900px}
  .hello .scrp{font-size:44px}.hello .caps{font-size:64px}
- .hero{position:relative;z-index:1;max-width:600px;min-height:400px}
- .hero-cut{position:absolute;right:-2px;top:0;height:470px;transform:scaleX(-1);filter:contrast(1.04) saturate(.9);z-index:0;-webkit-mask-image:linear-gradient(180deg,#000 70%,transparent 98%);mask-image:linear-gradient(180deg,#000 70%,transparent 98%)}
+ .hero{position:relative;z-index:1;max-width:600px;min-height:330px}
+ .hero-cut{position:absolute;right:-2px;top:0;height:420px;transform:scaleX(-1);filter:contrast(1.04) saturate(.9);z-index:0;-webkit-mask-image:linear-gradient(180deg,#000 70%,transparent 98%);mask-image:linear-gradient(180deg,#000 70%,transparent 98%)}
  .seg{max-width:460px}
  .desk2{display:grid;grid-template-columns:1.25fr 1fr;gap:24px;align-items:start}
  .covers{display:grid;grid-template-columns:repeat(5,1fr);margin:0;padding:0;overflow:visible}
