@@ -388,7 +388,7 @@ async function viewLesson(id, q) {
   await loadMe();
   let L; try { L = await api('/api/km/lesson/' + id); } catch (e) { toast(e.message); return go('#/lessons'); }
   const vid = L.youtube_id ? ytFrame(L.youtube_id)
-    : L.video_src ? `<video id="vv" src="${esc(L.video_src)}" controls playsinline preload="metadata" controlslist="nodownload nofullscreen" disablepictureinpicture></video>`
+    : L.video_src ? `<video id="vv" src="${esc(L.video_src)}" controls playsinline preload="metadata" controlslist="nodownload" disablepictureinpicture></video>`
     : `<div class="soon"><img src="/app/img/key.png" style="height:22px" alt=""><div class="caps">Видео скоро появится</div><div class="small" style="color:var(--ivl)">${L.task ? 'Домашку уже можно делать' : 'А пока можно прочитать конспект ниже'}</div></div>`;
   const ext = u => ((u || '').split('?')[0].split('.').pop() || 'file').slice(0, 4).toUpperCase();
   const st = { files: [] };
@@ -465,28 +465,13 @@ function taskCard(L) {
    The student's e-mail floats faintly over the player and moves every ~25 s, so a screen recording shows whose copy it is.
    YouTube's own fullscreen (which would drop the overlay) is off; our button puts player + mark fullscreen together.
    The title strip and the YouTube logo are covered so the student can't jump to youtube.com without the mark. */
-const ytFrame = id => `<iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}?rel=0&modestbranding=1&playsinline=1&fs=0&iv_load_policy=3" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+const ytFrame = id => `<iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
 function guardVideo() {
-  const box = document.querySelector('.video'); if (!box || box.querySelector('.wm')) return;
+  // Аня 2026-12-11: the e-mail watermark got in the way, removed. Only the title strip stays covered so the video can't be opened on youtube.com.
+  const box = document.querySelector('.video'); if (!box || box.querySelector('.vblk')) return;
   const media = box.querySelector('iframe,video'); if (!media) return;
-  const yt = media.tagName === 'IFRAME';
-  if (!yt) media.oncontextmenu = e => e.preventDefault();
-  const mark = (ME && (ME.wm || (ME.account && ME.account.email))) || '';
-  box.insertAdjacentHTML('beforeend', `${yt ? '<div class="vblk vtop"></div><div class="vblk vlogo"></div>' : ''}
-   <div class="wm" aria-hidden="true">KEY MASTER · ${esc(mark)}</div>
-   <button class="vfs" type="button" aria-label="На весь экран">${svg('full')}</button>`);
-  const wm = box.querySelector('.wm');
-  const move = () => { wm.style.left = (6 + Math.random() * 52) + '%'; wm.style.top = (yt ? 22 : 8) + Math.random() * 52 + '%'; };
-  move();
-  const t = setInterval(() => { if (!document.body.contains(box)) return clearInterval(t); wm.classList.add('fade'); setTimeout(() => { move(); wm.classList.remove('fade'); }, 900); }, 25000);
-  const fsBtn = box.querySelector('.vfs');
-  const exit = () => { box.classList.remove('pfs'); document.body.classList.remove('nofl'); };
-  fsBtn.onclick = async () => {
-    if (document.fullscreenElement || box.classList.contains('pfs')) { if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); return exit(); }
-    if (box.requestFullscreen) { try { await box.requestFullscreen(); return; } catch (e) { /* iPhone: no element fullscreen */ } }
-    box.classList.add('pfs'); document.body.classList.add('nofl');
-  };
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) exit(); });
+  if (media.tagName === 'IFRAME') box.insertAdjacentHTML('beforeend', '<div class="vblk vtop"></div>');
+  else { media.oncontextmenu = e => e.preventDefault(); media.setAttribute('controlslist', 'nodownload'); }
 }
 /* material card: tap = open, round button = save to the phone.
    Аня 2026-12-11: in the home-screen app iPhone opens a PDF with no toolbar, so saving goes through the share sheet («Сохранить в Файлы»). */
@@ -511,12 +496,13 @@ document.addEventListener('click', async e => {
   delete b.dataset.busy; b.classList.remove('busy');
 });
 /* lesson PDFs open through the server, which stamps the student's e-mail on every page (Аня 2026-12-11) */
-const docHref = (u, dl) => (u && u.startsWith('/') && ME && ME.doc_key) ? '/api/km/doc?u=' + encodeURIComponent(u) + '&k=' + encodeURIComponent(ME.doc_key) + (dl ? '&dl=1' : '') : u;
+// Аня 2026-12-11: no watermark on PDFs after all; theory files download through their own download link
+const docHref = (u, dl) => (dl && /^\/api\/material\/\d+\/view$/.test(u || '')) ? u.replace(/view$/, 'download') : u;
 async function viewTheory(id) {
   await loadMe();
   let L; try { L = await api('/api/lesson/' + id); } catch (e) { toast(e.message); return go('#/'); }
   const vid = L.youtube_id ? ytFrame(L.youtube_id)
-    : L.direct_video_url ? `<video src="${esc(L.direct_video_url)}" controls playsinline preload="metadata" controlslist="nodownload nofullscreen" disablepictureinpicture></video>` : `<div class="soon"><div class="caps">Видео скоро появится</div></div>`;
+    : L.direct_video_url ? `<video src="${esc(L.direct_video_url)}" controls playsinline preload="metadata" controlslist="nodownload" disablepictureinpicture></video>` : `<div class="soon"><div class="caps">Видео скоро появится</div></div>`;
   STAGE = 'theory';
   shell('#/', `${topbar('#/')}
    <div class="lesson-grid"><div><div class="video" style="margin-top:12px">${vid}</div>
