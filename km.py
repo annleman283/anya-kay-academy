@@ -24,8 +24,9 @@ ADMIN_EMAILS = {x.strip().lower() for x in os.getenv('KM_ADMIN_EMAILS', '').spli
 ADMIN_CODE = os.getenv('KM_ADMIN_CODE', '')
 PROGRAM_DAYS = int(os.getenv('KM_PROGRAM_DAYS', '60'))   # Стажировка: 2 months to hand in all homework
 WEEKS = 8
-EFFECTS_BASIC = ['Классика', '2D', '3D', 'Лисий эффект', 'Беличий эффект', 'Кукольный эффект']
-EFFECTS = {'basic': EFFECTS_BASIC, 'vip': EFFECTS_BASIC + ['4D', '5D', 'Мокрый эффект', 'Эффект стрелочки']}
+# Стажировка checks volumes only, no effects (Аня 2026-12-11)
+EFFECTS_BASIC = ['Классика', '2D', '3D']
+EFFECTS = {'basic': EFFECTS_BASIC, 'vip': EFFECTS_BASIC + ['4D', '5D']}
 COURSE_LABEL = {'basic': 'BASIC · 3 дня практики', 'vip': 'VIP · 6 дней практики'}
 SPEED = [('speed_classic', 'Классика за 3:00', ['Классика'], 180), ('speed_volume', 'Объём 2D или 3D за 3:30', ['2D', '3D'], 210)]
 WEEK_WORKS = 2
@@ -130,7 +131,7 @@ CREATE TABLE IF NOT EXISTS km_drill_unlocks(account_id INTEGER NOT NULL,lesson_i
                                 ('km_lessons', 'task_check', 'INTEGER NOT NULL DEFAULT 0'),
                                 ('km_submissions', 'effect', 'TEXT'), ('km_submissions', 'mannequin', 'INTEGER NOT NULL DEFAULT 0'),
                                 ('km_submissions', 'timer_sec', 'INTEGER'), ('km_submissions', 'time_manual', 'INTEGER NOT NULL DEFAULT 0'),
-                                ('km_submissions', 'verdict', 'TEXT')):
+                                ('km_submissions', 'verdict', 'TEXT'), ('km_submissions', 'speed_ok', 'INTEGER NOT NULL DEFAULT 0')):
             if col not in {r[1] for r in c.execute(f'PRAGMA table_info({table})').fetchall()}:
                 c.execute(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}')
         if not c.execute('SELECT COUNT(*) n FROM km_blocks').fetchone()['n']:
@@ -233,11 +234,11 @@ def keys_for(a, day, req=None):
     k2 = day is not None and day >= 1
     k1 = th['complete'] or k2  # on internship theory and practice are done
     master = req['complete'] or bool(a.get('master_awarded'))
-    k3 = 'full' if req['tasks_complete'] or master else ('half' if k2 else 'off')
+    # three keys: Теория, Практика, Стажировка (Аня 2026-12-11)
+    k3 = 'full' if master else ('half' if k2 else 'off')
     return [{'name': 'Теория', 'state': 'full' if k1 else ('half' if th['done'] else 'off')},
             {'name': 'Практика', 'state': 'full' if k2 else 'off'},
-            {'name': 'Стажировка', 'state': k3},
-            {'name': 'Master', 'state': 'full' if master else 'off'}]
+            {'name': 'Стажировка', 'state': k3}]
 
 
 def end_date(a):
@@ -259,7 +260,7 @@ def _status(subs):
 def requirements(a):
     """Everything that must be accepted for the KEY MASTER certificate."""
     end = end_date(a)
-    subs = rows('SELECT id,kind,lesson_id,effect,mannequin,timer_sec,status,verdict,created_at FROM km_submissions WHERE account_id=? ORDER BY id DESC', (a['id'],))
+    subs = rows('SELECT id,kind,lesson_id,effect,mannequin,timer_sec,speed_ok,status,verdict,created_at FROM km_submissions WHERE account_id=? ORDER BY id DESC', (a['id'],))
     if end:
         subs = [x for x in subs if (x['created_at'] or '')[:10] <= end.isoformat()]
     course = a.get('course') if a.get('course') in EFFECTS else 'vip'
@@ -268,13 +269,11 @@ def requirements(a):
     for e in EFFECTS[course]:
         st, sid = _status([x for x in subs if x['kind'] == 'work' and x['effect'] == e])
         eff.append(item('effect:' + e, e, st, sid, 'на манекене' if sid and any(x['id'] == sid and x['mannequin'] for x in subs) else ''))
-    fmt = lambda sec: f'{sec // 3600}:{sec % 3600 // 60:02d}'
+    # no stopwatch: the student writes her time in the description, Аня ticks «время в норме» when accepting
     speed = []
     for key, title, effs, mx in SPEED:
-        cand = [x for x in subs if x['kind'] == 'work' and x['effect'] in effs and not x['mannequin'] and (x['timer_sec'] or 0) >= 600]
-        ok = [x for x in cand if x['verdict'] == 'accepted' and x['timer_sec'] <= mx * 60]
-        best = min((x['timer_sec'] for x in cand), default=None)
-        speed.append(item(key, title, 'done' if ok else 'todo', ok[0]['id'] if ok else None, ('лучшее время ' + fmt(best)) if best else 'по секундомеру в отчёте'))
+        ok = [x for x in subs if x['kind'] == 'work' and x['effect'] in effs and not x['mannequin'] and x['verdict'] == 'accepted' and x['speed_ok']]
+        speed.append(item(key, title, 'done' if ok else 'todo', ok[0]['id'] if ok else None, 'время пишете в отчёте, Аня отметит'))
     wear = [x for x in subs if x['kind'] == 'wear']
     nw = sum(1 for x in wear if x['verdict'] == 'accepted')
     rest = [x for x in wear if x['verdict'] != 'accepted']
@@ -291,8 +290,8 @@ def requirements(a):
         it = item('task:%d' % l['id'], l['title'], st, sid, unlock_date(a, l) or '')
         it['lesson_id'] = l['id']
         tasks.append(it)
-    sections = [{'key': 'effects', 'title': 'Объёмы и эффекты', 'items': eff}, {'key': 'speed', 'title': 'Скорость', 'items': speed},
-                {'key': 'other', 'title': 'Носка и клиентка', 'items': other}, {'key': 'tasks', 'title': 'Задания к урокам', 'items': tasks}]
+    sections = [{'key': 'effects', 'title': 'Объёмы', 'items': eff}, {'key': 'final', 'title': 'Скорость, носка, клиентка', 'items': speed + other},
+                {'key': 'tasks', 'title': 'Домашки к урокам', 'items': tasks}]
     allit = eff + speed + other + tasks
     done = sum(1 for x in allit if x['status'] == 'done')
     out = {'sections': sections, 'done': done, 'total': len(allit), 'complete': bool(allit) and done == len(allit),
@@ -637,9 +636,10 @@ def _admin_post(h, path, d, a):
         verdict = d.get('verdict') if d.get('verdict') in ('accepted', 'redo') else None
         if s['kind'] == 'question':
             verdict = None
+        speed_ok = 1 if verdict == 'accepted' and s['kind'] == 'work' and d.get('speed_ok') else 0
         with conn() as c:
-            c.execute('''UPDATE km_submissions SET status='reviewed',verdict=?,review_text=?,review_voice=?,review_tags=?,reviewed_at=CURRENT_TIMESTAMP,seen_at=NULL
-                WHERE id=?''', (verdict, str(d.get('text', ''))[:6000], voice if voice.startswith('runtime:') else '', json.dumps(tags, ensure_ascii=False), sid))
+            c.execute('''UPDATE km_submissions SET status='reviewed',verdict=?,review_text=?,review_voice=?,review_tags=?,speed_ok=?,reviewed_at=CURRENT_TIMESTAMP,seen_at=NULL
+                WHERE id=?''', (verdict, str(d.get('text', ''))[:6000], voice if voice.startswith('runtime:') else '', json.dumps(tags, ensure_ascii=False), speed_ok, sid))
             for t in tags:
                 for l in c.execute('SELECT id FROM km_lessons WHERE drill_tag=? AND published=1', (t['tag'],)).fetchall():
                     c.execute('INSERT OR IGNORE INTO km_drill_unlocks(account_id,lesson_id,submission_id) VALUES(?,?,?)', (s['account_id'], l['id'], sid))
