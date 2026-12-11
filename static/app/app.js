@@ -403,7 +403,7 @@ async function viewLesson(id, q) {
       ${L.task ? hwCard(L, st, hwId) : ''}
       ${/цена на старте/i.test(L.title) ? `<div class="sec">${CALC_CARD()}</div>` : ''}
       ${L.materials.length ? `<div class="sec"><span class="lbl">Материалы к уроку</span>${matsHtml(L.materials, m => docCard(m.href, m.caption, m.note, ext(m.href), true))}</div>` : ''}
-      ${L.konspekt ? `<div class="sec"><span class="lbl">Конспект</span><div class="kon">${konHtml(L.konspekt)}</div></div>` : ''}
+      ${L.konspekt ? `<details class="sec kond"><summary class="card"><div class="grow"><div style="font:500 15px Manrope">Конспект урока</div><div class="small">Главное из урока, если захотите повторить</div></div><span class="chev">›</span></summary><div class="kon">${konHtml(L.konspekt)}</div></details>` : ''}
       ${nextLessonBtn(L)}</div>
       <div class="hide-m"><span class="lbl" style="display:block;margin-bottom:12px">${esc(L.block.title)}</span>
        ${L.siblings.map((s2, i) => lessonRow(s2, i).replace('class="row ', s2.id === L.id ? 'class="row cur ' : 'class="row ')).join('')}</div></div>`);
