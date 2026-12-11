@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#7A1E2E">
+<link rel="icon" type="image/png" href="/app/img/icon-192.png">
+<title>Калькулятор мастера · KEY MASTER</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F6EFE8,#1B0B0F);--card:light-dark(#fff,#2A1218);--ink:light-dark(#2E1A1E,#F3E7E1);--mut:light-dark(#86706F,#B9A39F);--w:light-dark(#7A1E2E,#E7A9B3);--wf:#7A1E2E;--line:light-dark(#E7D7D0,#46242B);--soft:light-dark(#F1E3DD,#351820);--ok:light-dark(#2E6B3A,#8FD39E);--bad:light-dark(#B3261E,#FF9C94)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--wf);color:#FFF6EE;padding:22px 16px 0}
+.wrap{max-width:720px;margin:0 auto}
+.brand{font:700 12px Manrope;letter-spacing:.2em;opacity:.8}
+h1{font:600 clamp(32px,8vw,44px)/1.05 "Cormorant Garamond",serif;margin:6px 0 14px}
+nav{display:flex;gap:4px}
+nav button{flex:1;font:600 15px Manrope;color:#F5DDD8;background:transparent;border:0;border-radius:14px 14px 0 0;padding:12px 8px;min-height:48px;cursor:pointer}
+nav button[aria-selected=true]{background:var(--bg);color:var(--w)}
+main{padding:16px}
+section[hidden]{display:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
+h2{font:600 26px/1.1 "Cormorant Garamond",serif;color:var(--w);margin:2px 0 12px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 116px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row label{font-size:15px}
+.row small{display:block;color:var(--mut);font-size:13px}
+.inp{position:relative}
+.inp input{width:100%;font:700 17px Manrope;color:var(--w);background:var(--soft);border:1.5px solid transparent;border-radius:12px;padding:10px 44px 10px 12px;text-align:right;min-height:46px}
+.inp span{position:absolute;right:10px;width:30px;text-align:left;top:50%;translate:0 -50%;color:var(--mut);font-size:13px;pointer-events:none}
+input:focus,button:focus-visible,select:focus{outline:none;border-color:var(--w)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--w) 25%,transparent)}
+.hero{background:var(--wf);color:#FFF6EE;border-radius:18px;padding:16px;margin-bottom:14px}
+.hero .k{font-size:14px;opacity:.85}
+.hero .v{font:700 40px/1.1 Manrope,sans-serif;margin:8px 0 4px;letter-spacing:-.01em}
+.hero select{display:block;margin-top:8px;font:600 15px Manrope;background:#FFF6EE;color:#7A1E2E;border:0;border-radius:10px;padding:8px 10px;min-height:40px}
+.vol{display:grid;grid-template-columns:minmax(0,1.1fr) 70px 98px;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.vol:first-of-type{border-top:0}
+.vol b{display:block}
+.vol .c{color:var(--mut);font-size:13px}
+.vol .inp input{padding-right:30px;font-size:16px}.vol .inp span{width:20px}
+.left{font-weight:700;font-size:13px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.vh{display:grid;grid-template-columns:minmax(0,1.1fr) 70px 98px;gap:8px;color:var(--mut);font-size:12px}
+.vh span:not(:first-child){text-align:center}
+.mini{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:15px}
+.mini.t{border-top:1px solid var(--line);margin-top:6px;padding-top:10px;font-weight:700;color:var(--w)}
+.note{color:var(--mut);font-size:13px;margin:6px 2px 0}
+.totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.totals div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}
+.totals div:last-child{background:var(--wf);color:#FFF6EE;border:0}
+.totals span{font-size:13px;opacity:.8;display:block}
+.totals b{font:700 20px/1.2 Manrope,sans-serif}
+.seg{display:flex;background:var(--soft);border-radius:12px;padding:4px;margin-bottom:10px}
+.seg button{flex:1;border:0;background:transparent;font:600 15px Manrope;color:var(--mut);border-radius:9px;min-height:42px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--w);box-shadow:0 1px 3px #0002}
+form{display:grid;gap:8px}
+.f2{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:8px}
+form input{width:100%;font:500 16px Manrope;color:var(--ink);background:var(--soft);border:1.5px solid transparent;border-radius:12px;padding:10px 12px;min-height:46px}
+.add{font:700 16px Manrope;background:var(--wf);color:#FFF6EE;border:0;border-radius:12px;min-height:48px;cursor:pointer}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:minmax(0,1fr) auto 40px;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+li .d{color:var(--mut);font-size:13px}
+li .s{font-weight:700}
+li .s.in{color:var(--ok)}
+li button{width:40px;height:40px;border:0;border-radius:10px;background:var(--soft);color:var(--mut);font-size:18px;cursor:pointer}
+.empty{color:var(--mut);font-size:14px;padding:8px 0}
+.undo{position:fixed;left:50%;bottom:16px;translate:-50% 0;background:#2E1A1E;color:#fff;border-radius:12px;padding:10px 12px 10px 16px;display:flex;gap:12px;align-items:center;font-size:14px;box-shadow:0 6px 20px #0004}
+.undo button{background:#FFF6EE;color:#7A1E2E;border:0;border-radius:8px;font:700 14px Manrope;padding:8px 12px;min-height:38px}
+.undo[hidden]{display:none}
+@media(prefers-reduced-motion:no-preference){.hero .v,.totals b{transition:color .2s}}
+:root{color-scheme:light}
+header{padding-top:calc(14px + env(safe-area-inset-top))}
+.back{display:inline-flex;align-items:center;gap:6px;color:#F5DDD8;font:600 14px Manrope;text-decoration:none;margin-bottom:8px;min-height:36px}
+.env{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--soft);border-radius:14px;padding:12px 14px;margin:-4px 0 14px;font-size:14px}
+.env b{color:var(--w);font-size:17px}
+.saved{color:var(--mut);font-size:12px;text-align:right;margin:4px 2px 0;min-height:16px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<a class="back" href="/app/#/" id="back">← Назад</a>
+<div class="brand">KEY MASTER</div>
+<h1>Калькулятор мастера</h1>
+<nav role="tablist">
+<button id="t-cost" role="tab" aria-selected="true">Себестоимость</button>
+<button id="t-money" role="tab" aria-selected="false">Учёт денег</button>
+</nav>
+</div></header>
+<main class="wrap">
+
+<section id="cost">
+<div class="hero">
+<div class="k">Себестоимость одной процедуры
+<select id="pick" aria-label="Объём"></select></div>
+<div class="v" id="heroV">0 зл</div>
+<div class="k" id="heroL"></div>
+</div>
+
+<div class="card">
+<h2>Ваши цены</h2>
+<div id="inputs"></div>
+</div>
+
+<div class="card">
+<h2>По объёмам</h2>
+<div class="vh"><span>Объём</span><span>Лент</span><span>Ваша цена</span></div>
+<div id="vols"></div>
+</div>
+
+<div class="card">
+<h2>Общие расходы на 1 клиентку</h2>
+<div id="common"></div>
+<p class="note">Себестоимость = ресницы + общие расходы. Переехали в кабинет, начали платить налоги или подорожали материалы: поменяйте цифры, всё пересчитается само.</p>
+</div>
+</section>
+
+<section id="money" hidden>
+<div class="totals">
+<div><span>Пришло</span><b id="sIn">0 зл</b></div>
+<div><span>Ушло</span><b id="sOut">0 зл</b></div>
+<div><span>Чистыми</span><b id="sNet">0 зл</b></div>
+</div>
+<div class="env"><span>Отложить в конверт 10% от того, что пришло</span><b id="sEnv">0 зл</b></div>
+<div class="card">
+<div class="seg">
+<button id="kIn" aria-pressed="true">+ Клиентка</button>
+<button id="kOut" aria-pressed="false">− Расход</button>
+</div>
+<form id="f">
+<input id="fT" placeholder="Оля, 2D + изгиб L" autocomplete="off" aria-label="Описание">
+<div class="f2">
+<input id="fD" type="date" aria-label="Дата">
+<input id="fS" inputmode="decimal" placeholder="Сумма, зл" aria-label="Сумма">
+</div>
+<button class="add" type="submit">Добавить</button>
+</form>
+</div>
+<div class="card">
+<h2>Записи</h2>
+<ul id="list"></ul>
+</div>
+<p class="note">Всё сохраняется в приложении и видно с любого устройства. Аня видит только итог «Чистыми» и себестоимость.</p>
+</section>
+<div class="saved" id="saved"></div>
+</main>
+<div class="undo" id="undo" hidden><span>Запись удалена</span><button id="undoB">Вернуть</button></div>
+
+<script>
+(async()=>{
+const K='km_calc_tab',TOK=localStorage.getItem('km_token');
+if(!TOK){location.replace('/app/#/login');return}
+if(document.referrer&&new URL(document.referrer).origin===location.origin)document.getElementById('back').onclick=e=>{e.preventDefault();history.back()};
+let srv={calc:{},money:[]};
+try{const r=await fetch('/api/km/tools',{headers:{'X-KM-Token':TOK}});if(r.status===401){location.replace('/app/#/login');return}srv=await r.json()}catch(e){}
+const put=(()=>{let t,body={};return part=>{Object.assign(body,part);clearTimeout(t);document.getElementById('saved').textContent='Сохраняю…';
+ t=setTimeout(async()=>{const b=body;body={};b.summary=summary();try{const r=await fetch('/api/km/tools',{method:'POST',headers:{'Content-Type':'application/json','X-KM-Token':TOK},body:JSON.stringify(b)});document.getElementById('saved').textContent=r.ok?'Сохранено':'Не сохранилось, проверьте интернет'}catch(e){document.getElementById('saved').textContent='Не сохранилось, проверьте интернет'}},700)}})();
+let SUMC={},SUMM={};const summary=()=>Object.assign({},SUMC,SUMM);
+const F=[
+ ['pal','Палетка ресниц','в Польше 50–70, на AliExpress до 20',50,'зл'],
+ ['lines','Лент в палетке','обычно около 20',20,'шт'],
+ ['glue','Клей, баночка','',30,'зл'],
+ ['glueM','Клея хватает на','в среднем стараемся за месяц',1,'мес'],
+ ['foam','Пенка, баночка','',20,'зл'],
+ ['foamM','Пенки хватает на','',2,'мес'],
+ ['mat','Патчи, скотч, микробраши, праймер, обезжириватель','на 1 клиентку, примерно',3,'зл'],
+ ['cons','Шапочка, простынь, маска, перчатки, палочки','на 1 клиентку, примерно',3,'зл'],
+ ['tw','Все ваши пинцеты','например, 2 по 120 зл',240,'зл'],
+ ['twM','Пинцетов хватает на','обычно 2–3 года',36,'мес'],
+ ['rent','Аренда или коворкинг','в месяц; дома без аренды = 0',0,'зл'],
+ ['tax','Налоги','в месяц; пока не платите = 0',0,'зл'],
+ ['cl','Клиенток в месяц','не знаете? впишите цель из урока «Цели и время»',15,'шт']];
+const V=[['Классика',1,100],['2D',2,110],['3D',3,120],['4D–5D',5,120],['Мегаобъём',7,130]];
+let st=Object.assign({},srv.calc||{});
+F.forEach(f=>{if(st[f[0]]==null)st[f[0]]=f[3]});
+V.forEach((v,i)=>{if(st['n'+i]==null)st['n'+i]=v[1];if(st['p'+i]==null)st['p'+i]=v[2]});
+if(st.pick==null)st.pick=1;
+const $=id=>document.getElementById(id);
+const num=s=>{const n=parseFloat(String(s).replace(',','.'));return isFinite(n)?n:0};
+const z=n=>(Math.round(n*100)/100).toLocaleString('ru-RU',{maximumFractionDigits:2})+' зл';
+const save=()=>put({calc:st});
+const box=(id,u)=>`<div class="inp"><input id="${id}" inputmode="decimal" value="${String(st[id]).replace('.',',')}"><span>${u}</span></div>`;
+$('inputs').innerHTML=F.map(f=>`<div class="row"><label for="${f[0]}">${f[1]}${f[2]?`<small>${f[2]}</small>`:''}</label>${box(f[0],f[4])}</div>`).join('');
+$('vols').innerHTML=V.map((v,i)=>`<div class="vol"><div><b>${v[0]}</b><span class="c" id="c${i}"></span> · <span class="left" id="l${i}"></span></div>${box('n'+i,'')}${box('p'+i,'зл')}</div>`).join('');
+$('pick').innerHTML=V.map((v,i)=>`<option value="${i}">${v[0]}</option>`).join('');
+$('pick').value=st.pick;
+function calc(){
+ const g=k=>num(st[k]),cl=Math.max(g('cl'),1);
+ const per=g('pal')/Math.max(g('lines'),1);
+ const C=[['Клей',g('glue')/(Math.max(g('glueM'),.1)*cl)],['Пенка',g('foam')/(Math.max(g('foamM'),.1)*cl)],['Материалы',g('mat')],['Расходники',g('cons')],['Пинцеты',g('tw')/(Math.max(g('twM'),1)*cl)],['Место и налоги',(g('rent')+g('tax'))/cl]];
+ const tot=C.reduce((a,c)=>a+c[1],0);
+ $('common').innerHTML=C.map(c=>`<div class="mini"><span>${c[0]}</span><span>${z(c[1])}</span></div>`).join('')+`<div class="mini t"><span>Итого</span><span>${z(tot)}</span></div>`;
+ V.forEach((v,i)=>{const cost=g('n'+i)*per+tot,left=g('p'+i)-cost;
+  $('c'+i).textContent='себест. '+z(cost);
+  const l=$('l'+i);l.textContent=(left>=0?'остаётся ':'минус ')+z(Math.abs(left));l.className='left '+(left>=0?'ok':'bad');
+  if(i==st.pick){$('heroV').textContent=z(cost);$('heroL').textContent=g('p'+i)?`При цене ${z(g('p'+i))} остаётся ${z(left)}`:'';SUMC={cost:Math.round(cost*100)/100,volume:V[i][0],price:g('p'+i)}}});
+}
+document.querySelectorAll('#cost input').forEach(el=>el.addEventListener('input',()=>{st[el.id]=num(el.value);save();calc()}));
+$('pick').addEventListener('change',e=>{st.pick=+e.target.value;save();calc()});
+calc();
+
+const tabs=[['t-cost','cost'],['t-money','money']];
+const show=t=>tabs.forEach(([b,s])=>{$(b).setAttribute('aria-selected',b==t);$(s).hidden=b!=t;try{localStorage.setItem(K+'_tab',t)}catch(e){}});
+tabs.forEach(([b])=>$(b).addEventListener('click',()=>show(b)));
+try{const t=localStorage.getItem(K+'_tab');if(t)show(t)}catch(e){}
+
+let log=Array.isArray(srv.money)?srv.money:[];let first=true;
+let kind='in',last=null,ut;
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+$('fD').value=today();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const setK=k=>{kind=k;$('kIn').setAttribute('aria-pressed',k=='in');$('kOut').setAttribute('aria-pressed',k=='out');$('fT').placeholder=k=='in'?'Оля, 2D + изгиб L':'Ресницы, 2 палетки'};
+$('kIn').addEventListener('click',()=>setK('in'));$('kOut').addEventListener('click',()=>setK('out'));
+const fmtD=d=>{const p=d.split('-');return p.length==3?p[2]+'.'+p[1]+'.'+p[0]:d};
+function draw(){
+ const a=log.filter(x=>x.k=='in').reduce((s,x)=>s+x.s,0),b=log.filter(x=>x.k=='out').reduce((s,x)=>s+x.s,0);
+ $('sIn').textContent=z(a);$('sOut').textContent=z(b);$('sNet').textContent=z(a-b);$('sEnv').textContent=z(a*.1);
+ SUMM={in:a,out:b,net:a-b,entries:log.length};if(first)first=false;else put({money:log});
+ const sorted=log.map((x,i)=>[x,i]).sort((p,q)=>q[0].d.localeCompare(p[0].d)||q[1]-p[1]);
+ $('list').innerHTML=sorted.length?sorted.map(([x,i])=>`<li><div>${esc(x.t||(x.k=='in'?'Клиентка':'Расход'))}<div class="d">${esc(fmtD(x.d))}</div></div><span class="s ${x.k}">${x.k=='in'?'+':'−'}${esc(z(x.s))}</span><button data-i="${i}" aria-label="Удалить">×</button></li>`).join(''):'<li class="empty">Пока пусто. Добавьте первую клиентку.</li>';
+}
+$('f').addEventListener('submit',e=>{e.preventDefault();const s=num($('fS').value);if(!s){$('fS').focus();return}
+ log.push({k:kind,t:$('fT').value.trim(),d:$('fD').value||today(),s});$('fT').value='';$('fS').value='';draw();$('fT').focus()});
+$('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;last=[i,log[i]];log.splice(i,1);draw();
+ $('undo').hidden=false;clearTimeout(ut);ut=setTimeout(()=>$('undo').hidden=true,5000)});
+$('undoB').addEventListener('click',()=>{if(last){log.splice(last[0],0,last[1]);last=null;draw()}$('undo').hidden=true});
+draw();
+})();
+</script>
+</body>
+</html>

@@ -401,6 +401,7 @@ async function viewLesson(id, q) {
       <div class="video" style="margin-top:12px">${vid}</div>
       <div class="lbl" style="margin-top:20px">${esc(L.block.title)} · урок ${ROMAN[L.order_num] || L.order_num}</div><div class="caps" style="font-size:32px;margin-top:10px">${esc(L.title)}</div>
       ${L.task ? hwCard(L, st, hwId) : ''}
+      ${/цена на старте/i.test(L.title) ? `<div class="sec">${CALC_CARD()}</div>` : ''}
       ${L.materials.length ? `<div class="sec"><span class="lbl">Материалы к уроку</span>${L.materials.map(m => docCard(m.href, m.caption, m.note, ext(m.href), true)).join('')}</div>` : ''}
       ${L.konspekt ? `<div class="sec"><span class="lbl">Конспект</span><div class="kon">${konHtml(L.konspekt)}</div></div>` : ''}
       ${nextLessonBtn(L)}</div>
@@ -779,6 +780,8 @@ async function viewAsk() {
 }
 
 /* ---------- me ---------- */
+const CALC_CARD = () => `<a class="card calcc" href="/app/calc.html"><div class="grow"><div class="lbl">Калькулятор мастера</div><div class="p" style="margin-top:6px">Себестоимость одной процедуры и учёт денег за месяц</div></div><span class="chev">›</span></a>`;
+const zl = n => (Math.round((+n || 0) * 100) / 100).toLocaleString('ru-RU') + ' зл';
 async function viewMe() {
   await loadMe();
   const a = ME.account;
@@ -786,6 +789,7 @@ async function viewMe() {
    <div class="sec">${keysHtml()}</div>
    <div class="sec card" style="padding:18px"><div class="lbl">Почта</div><div class="p" style="margin-top:6px">${esc(a.email || '—')}</div>
     ${a.start_date ? `<div class="lbl" style="margin-top:16px">Старт стажировки</div><div class="p" style="margin-top:6px">${fdate(a.start_date)}</div>` : ''}</div>
+   <div class="sec">${CALC_CARD()}</div>
    <div class="sec card" style="padding:18px"><div class="lbl">Моя цель на стажировку</div><textarea class="field" id="goal" style="margin-top:10px">${esc(a.goal || '')}</textarea><button class="btn sm" id="gs">Сохранить</button></div>
    <div class="sec card" style="padding:18px" id="ntf"><div class="lbl">Уведомления</div><div class="small" style="margin-top:8px">Загружаю…</div></div>
    ${!isStandalone() ? '<button class="btn ghostb sec" id="ins">Добавить на экран «Домой»</button>' : ''}
@@ -987,7 +991,8 @@ async function viewAdminStudent(id) {
      <div class="kk-row">${s.keys.map(k => `<span class="kk2 ${k.state}"><img src="${APP}img/key.png" alt="">${esc(k.name)}</span>`).join('')}</div>
      ${s.start_date ? `<div class="daynum" style="margin-top:12px"><b>${R.done}</b><span> из ${R.total} домашек принято</span></div><div class="bar" style="margin-top:10px"><i style="width:${pct}%"></i></div>
      <div class="small" style="margin-top:8px">${R.complete ? 'Всё принято, сертификат можно выдавать' : 'Сдать до ' + fdate(R.end_date) + (s.extend_days ? ' (продлено на ' + s.extend_days + ' дн.)' : '')}</div>` : ''}
-     ${s.goal ? `<div class="small" style="margin-top:10px"><b style="color:var(--bd);font-weight:500">Цель:</b> ${esc(s.goal)}</div>` : ''}</div>
+     ${s.goal ? `<div class="small" style="margin-top:10px"><b style="color:var(--bd);font-weight:500">Цель:</b> ${esc(s.goal)}</div>` : ''}
+     ${D.tools ? (() => { const c = D.tools, m = D.tools; return `<div class="small" style="margin-top:10px"><b style="color:var(--bd);font-weight:500">Калькулятор:</b> ${c.cost != null ? `себестоимость ${esc(c.volume || '')} ${zl(c.cost)}${c.price ? ', цена ' + zl(c.price) : ''}` : 'себестоимость не считала'}${m.entries ? ` · чистыми ${zl(m.net)} (пришло ${zl(m.in)}, ушло ${zl(m.out)})` : ''} · обновлено ${fdate(D.tools.updated_at)}</div>`; })() : ''}</div>
     <div class="seg" style="margin-top:16px">${tabs.map(([k, t]) => `<button data-st="${k}" class="${STAB === k ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
    ${body}
    ${!D || STAB === 'data' ? `<form id="sf" class="sec">

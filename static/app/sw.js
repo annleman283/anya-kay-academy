@@ -1,5 +1,5 @@
 // KEY MASTER service worker: app shell offline, API always from network.
-const V = 'km-v14';
+const V = 'km-v15';
 const SHELL = ['/app/', '/app/app.css?v=1', '/app/app.js?v=1', '/app/img/key.png', '/app/img/satin.jpg', '/app/img/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
