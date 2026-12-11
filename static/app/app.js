@@ -107,7 +107,7 @@ async function loadMe() { ME = await api('/api/km/me'); return ME; }
 function viewLogin(msg) {
   $app.innerHTML = `<div class="login"><div class="ghost" style="font-size:280px;left:-14px;top:90px">KEY</div>
    <div class="top"><img src="/app/img/key.png" alt=""><div class="wm">KEY</div><div class="wm2">MASTER</div></div>
-   <div class="pic"><img class="anya" src="/app/img/anya-cut8.webp" alt=""></div>
+   <div class="pic"><img class="anya" src="/app/img/anya-hat.webp" alt=""></div>
    <form class="bottom" id="lf" autocomplete="on">
     <div class="tag-line">The key is you</div>
     <div class="p" style="text-align:center;margin:2px 0 20px">Академия востребованных lash-мастеров</div>
@@ -136,7 +136,7 @@ async function viewHome() {
   else body = await homeTheory();
   shell('#/', `${topbar()}
    <div class="ghost hide-m" style="font-size:190px;left:430px;top:60px">${STAGE === 'theory' ? 'Теория' : STAGE === 'practice' ? 'Практика' : 'Стажировка'}</div>
-   <img class="hide-m hero-cut" src="/app/img/anya-cut8.webp" alt="">
+   <div class="hide-m hero-port"><img src="/app/img/anya-hat.webp" alt=""></div>
    <div class="hero"><div class="hello"><div class="scrp">${greeting()}</div><div class="caps">${esc(first)}</div>
     <div class="p hide-m" style="margin-top:14px">${homeLine()}</div></div>
    ${STAGE !== ME.stage ? `<button class="pill ghostp" data-st="${ME.stage}" style="margin-top:16px">← ${ME.stage === 'internship' ? 'К стажировке' : ME.stage === 'practice' ? 'К практике' : 'К теории'}</button>` : ''}
