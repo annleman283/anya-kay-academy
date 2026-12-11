@@ -337,14 +337,18 @@ async function viewLessons() {
   $app.querySelector('.row[href="#/"]').onclick = () => { STAGE = 'theory'; };
 }
 function lessonGroups() {
-  const bonus = ME.blocks.filter(b => b.kind === 'bonus');
-  const rest = ME.blocks.filter(b => !bonus.includes(b));
-  const open = rest.filter(b => b.open), soon = rest.filter(b => !b.open);
-  const card = (b, lock) => `<a class="cv" href="#/block/${b.id}"><img src="${esc(cov(b))}" alt="" loading="lazy">${lock ? `<div class="lock">${svg('lock')}</div>` : ''}
-     <div class="n"><div class="caps">${esc(b.title)}</div><div class="lbl">${lock ? 'Откроется после домашек' : b.kind === 'bonus' ? esc(b.subtitle || '') : b.kind === 'drills' ? esc(b.subtitle || '') : b.done === b.lessons.length ? 'Пройдено' : b.done + ' из ' + b.lessons.length}</div></div></a>`;
-  return `${open.length ? `<div class="sec"><span class="lbl">Открыто сейчас</span><div class="blocks-grid" style="margin-top:12px">${open.map(b => card(b)).join('')}</div></div>` : ''}
-   ${soon.length ? `<div class="sec"><span class="lbl">Скоро</span><div class="blocks-grid sm" style="margin-top:12px">${soon.map(b => card(b, true)).join('')}</div></div>` : ''}
-   ${bonus.length ? `<div class="sec"><span class="lbl">Бонусы</span><div class="blocks-grid sm" style="margin-top:12px">${bonus.map(b => card(b)).join('')}</div></div>` : ''}`;
+  // Аня 2026-12-11: «Блоки» numbered in program order; Бонусы and Тренажёры are extras, shown apart at the bottom
+  const extra = ME.blocks.filter(b => b.kind === 'bonus').concat(ME.blocks.filter(b => b.kind === 'drills'));
+  const main = ME.blocks.filter(b => !extra.includes(b));
+  const card = (b, n) => {
+    const lock = !b.open;
+    return `<a class="cv" href="#/block/${b.id}"><img src="${esc(cov(b))}" alt="" loading="lazy">${lock ? `<div class="lock">${svg('lock')}</div>` : ''}
+     <div class="n"><div class="lbl" style="opacity:.8">Блок ${n}</div><div class="caps">${esc(b.title)}</div><div class="lbl">${lock ? 'Откроется после домашек' : b.done === b.lessons.length ? 'Пройдено' : b.done + ' из ' + b.lessons.length}</div></div></a>`;
+  };
+  const ex = b => `<a class="row xrow" href="#/block/${b.id}"><img class="xph" src="${esc(cov(b))}" alt="" loading="lazy">
+     <div class="tt">${esc(b.title)}<small>${esc(b.subtitle || (b.kind === 'drills' ? 'Практикуйтесь, когда нужно' : 'Шаблоны и памятки'))}</small></div><div class="st play">${svg('play')}</div></a>`;
+  return `${main.length ? `<div class="sec"><span class="lbl">Блоки</span><div class="blocks-grid" style="margin-top:12px">${main.map((b, i) => card(b, i + 1)).join('')}</div></div>` : ''}
+   ${extra.length ? `<div class="sec"><span class="lbl">Дополнительно</span><div class="small" style="margin:6px 0 12px">Не уроки, а помощь в работе: открывайте, когда нужно.</div>${extra.map(ex).join('')}</div>` : ''}`;
 }
 async function viewBlock(id) {
   await loadMe();
