@@ -124,6 +124,8 @@ CREATE TABLE IF NOT EXISTS km_daily(account_id INTEGER NOT NULL,day TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS km_submissions(id INTEGER PRIMARY KEY AUTOINCREMENT,account_id INTEGER NOT NULL,kind TEXT NOT NULL DEFAULT 'work',
  lesson_id INTEGER,volume TEXT,work_time TEXT,photos TEXT,self_tags TEXT,self_note TEXT,status TEXT NOT NULL DEFAULT 'new',
  review_text TEXT,review_voice TEXT,review_tags TEXT,reviewed_at TEXT,seen_at TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS km_kv(k TEXT PRIMARY KEY,v TEXT);
+CREATE TABLE IF NOT EXISTS km_lesson_access(account_id INTEGER NOT NULL,lesson_id INTEGER NOT NULL,mode TEXT NOT NULL,PRIMARY KEY(account_id,lesson_id));
 CREATE TABLE IF NOT EXISTS km_drill_unlocks(account_id INTEGER NOT NULL,lesson_id INTEGER NOT NULL,submission_id INTEGER,
  created_at TEXT DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(account_id,lesson_id));
 ''')
@@ -132,7 +134,8 @@ CREATE TABLE IF NOT EXISTS km_drill_unlocks(account_id INTEGER NOT NULL,lesson_i
                                 ('km_lessons', 'task_check', 'INTEGER NOT NULL DEFAULT 0'),
                                 ('km_submissions', 'effect', 'TEXT'), ('km_submissions', 'mannequin', 'INTEGER NOT NULL DEFAULT 0'),
                                 ('km_submissions', 'timer_sec', 'INTEGER'), ('km_submissions', 'time_manual', 'INTEGER NOT NULL DEFAULT 0'),
-                                ('km_submissions', 'verdict', 'TEXT'), ('km_submissions', 'speed_ok', 'INTEGER NOT NULL DEFAULT 0')):
+                                ('km_submissions', 'verdict', 'TEXT'), ('km_submissions', 'speed_ok', 'INTEGER NOT NULL DEFAULT 0'),
+                                ('km_accounts', 'archived', 'INTEGER NOT NULL DEFAULT 0')):
             if col not in {r[1] for r in c.execute(f'PRAGMA table_info({table})').fetchall()}:
                 c.execute(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}')
         if not c.execute('SELECT COUNT(*) n FROM km_blocks').fetchone()['n']:
@@ -339,13 +342,22 @@ def lesson_states(a):
                  WHERE l.published=1 AND b.published=1 ORDER BY b.order_num,l.order_num''')
     handed = {x['lesson_id'] for x in rows("SELECT DISTINCT lesson_id FROM km_submissions WHERE account_id=? AND kind='task' AND lesson_id IS NOT NULL", (a['id'],))}
     watched = {x['lesson_id'] for x in rows('SELECT lesson_id FROM km_progress WHERE account_id=? AND watched=1', (a['id'],))}
+    access = {x['lesson_id']: x['mode'] for x in rows('SELECT lesson_id,mode FROM km_lesson_access WHERE account_id=?', (a['id'],))}
     out, blocker, first_lock = {}, None, True
     for l in ls:
+        ov = access.get(l['id'])   # Аня can open or close any lesson for one student by hand
+        if ov == 'closed':
+            out[l['id']] = ('locked', '#closed'); continue
+        if ov == 'open':
+            ht = bool(l['task']) and l['task_required']
+            out[l['id']] = ('done' if (l['id'] in handed if ht else l['id'] in watched) else 'open', None); continue
         if l['drill_tag'] or l['kind'] in ('drills', 'bonus'):
             out[l['id']] = ('open', None); continue
+        has_task = bool(l['task']) and l['task_required']
+        if started and has_task and l['id'] in handed:   # already handed in stays done, even if Аня reorders lessons later
+            out[l['id']] = ('done', None); continue
         if not started or blocker:
             out[l['id']] = ('locked', blocker if first_lock else '…'); first_lock = False; continue
-        has_task = bool(l['task']) and l['task_required']
         done = l['id'] in handed if has_task else l['id'] in watched
         out[l['id']] = ('done' if done else 'open', None)
         if has_task and not done:
@@ -363,9 +375,17 @@ def unlock_date(a, l):
 
 
 def lock_reason(st):
+    if st[1] == '#closed':
+        return 'когда Аня откроет'
     if st[1] == '…':
         return 'по порядку, после предыдущих уроков'
     return ('после домашки «%s»' % st[1]) if st[1] else 'после старта стажировки'
+
+
+def cover_src(cover):
+    """Block cover: a file shipped with the app (img/...) or a picture Аня uploaded in her cabinet (runtime:...)."""
+    c = cover or 'img/c-kafe.jpg'
+    return (MEDIA + urllib.parse.quote(Path(c[8:]).name)) if c.startswith('runtime:') else '/app/' + c
 
 
 def lessons_view(a):
@@ -382,6 +402,7 @@ def lessons_view(a):
         l['lock_reason'] = lock_reason(st) if st[0] == 'locked' else ''
         l['for_you'] = l['id'] in drills
     for b in blocks:
+        b['cover_src'] = cover_src(b.get('cover'))
         b['lessons'] = [l for l in ls if l['block_id'] == b['id']]
         b['done'] = sum(1 for l in b['lessons'] if l['state'] == 'done')
         b['open'] = sum(1 for l in b['lessons'] if l['state'] != 'locked')
@@ -495,6 +516,53 @@ def save_upload(handler, kind):
     return 'runtime:' + safe, ''
 
 
+DEFAULT_PHRASES = ['Очень аккуратно, так держать!', 'Проверь направление во внешнем уголке.', 'Отступ местами большой, смотри внутренний уголок.',
+                   'Есть склейки, прочёсывай после каждого участка.', 'Сделай ещё одну работу этим объёмом и пришли.']
+
+
+def student_detail(sid):
+    """Everything Аня may want to see about one student (2026-12-11: «всё, что может быть, я должна видеть»)."""
+    a = row("SELECT * FROM km_accounts WHERE id=? AND role='student'", (sid,))
+    if not a:
+        return None
+    day, blocks, ls = lessons_view(a)
+    prog = {x['lesson_id']: x for x in rows('SELECT * FROM km_progress WHERE account_id=?', (sid,))}
+    access = {x['lesson_id']: x['mode'] for x in rows('SELECT lesson_id,mode FROM km_lesson_access WHERE account_id=?', (sid,))}
+    subs = rows('SELECT * FROM km_submissions WHERE account_id=? ORDER BY id DESC', (sid,))
+    for b in blocks:
+        for l in b['lessons']:
+            p = prog.get(l['id']) or {}
+            l['watched'] = bool(p.get('watched')); l['position_sec'] = p.get('position_sec') or 0
+            l['access'] = access.get(l['id'], 'auto')
+            hw = [x for x in subs if x['kind'] == 'task' and x['lesson_id'] == l['id']]
+            l['hw'] = _status(hw)[0] if hw else ('todo' if l.get('task') else None)
+            l['hw_id'] = hw[0]['id'] if hw else None
+    req = requirements(a)
+    a['day'] = day
+    a['theory'] = theory_state(a)
+    a['keys'] = keys_for(a, day, req)
+    a['stage'] = 'internship' if day is not None and day >= 1 else ('practice' if a.get('start_date') else 'theory')
+    return {'account': a, 'blocks': blocks, 'reqs': req, 'works': [submission_out(x) for x in subs if x['kind'] != 'question'],
+            'questions': [submission_out(x) for x in subs if x['kind'] == 'question'],
+            'drills': rows('''SELECT l.id,l.title,l.drill_tag,d.created_at FROM km_drill_unlocks d JOIN km_lessons l ON l.id=d.lesson_id WHERE d.account_id=? ORDER BY d.created_at DESC''', (sid,))}
+
+
+def _move(c, table, rid, direction, group_col):
+    """Swap order_num with the neighbour above/below inside the same block/lesson."""
+    r = c.execute(f'SELECT * FROM {table} WHERE id=?', (rid,)).fetchone()
+    if not r:
+        return
+    where, args = (f'{group_col}=? AND ', [r[group_col]]) if group_col else ('', [])
+    items = [dict(x) for x in c.execute(f'SELECT id,order_num FROM {table} WHERE {where}1=1 ORDER BY order_num,id', args).fetchall()]
+    for i, x in enumerate(items):
+        c.execute(f'UPDATE {table} SET order_num=? WHERE id=?', (i + 1, x['id']))
+    i = next(i for i, x in enumerate(items) if x['id'] == rid)
+    j = i - 1 if direction == 'up' else i + 1
+    if 0 <= j < len(items):
+        c.execute(f'UPDATE {table} SET order_num=? WHERE id=?', (j + 1, items[i]['id']))
+        c.execute(f'UPDATE {table} SET order_num=? WHERE id=?', (i + 1, items[j]['id']))
+
+
 # ---------------------------------------------------------------- HTTP glue
 def _token(h):
     return h.headers.get('X-KM-Token', '')
@@ -562,9 +630,16 @@ def handle_get(h, path, query):
                         'days_left': r['days_left'], 'sections': r['sections'], 'course_label': r['course_label']}
             s['week'] = min(WEEKS, (s['day'] - 1) // 7 + 1) if s['day'] and s['day'] >= 1 else 0
         h.j(st); return True
+    m = re.match(r'^/api/km/admin/student/(\d+)$', path)
+    if m:
+        h.j(student_detail(int(m.group(1))) or {'error': 'Не найдено'}); return True
+    if path == '/api/km/admin/phrases':
+        r = row("SELECT v FROM km_kv WHERE k='phrases'")
+        h.j(json.loads(r['v']) if r else DEFAULT_PHRASES); return True
     if path == '/api/km/admin/content':
         bl = rows('SELECT * FROM km_blocks ORDER BY order_num')
         for b in bl:
+            b['cover_src'] = cover_src(b.get('cover'))
             b['lessons'] = rows('SELECT * FROM km_lessons WHERE block_id=? ORDER BY order_num', (b['id'],))
             for l in b['lessons']:
                 l['materials'] = rows('SELECT * FROM km_materials WHERE lesson_id=? ORDER BY order_num', (l['id'],))
@@ -731,7 +806,7 @@ def _admin_post(h, path, d, a):
     if path == '/api/km/admin/student/flags':
         sid = int(d['id'])
         with conn() as c:
-            for k in ('master_awarded', 'theory_done'):
+            for k in ('master_awarded', 'theory_done', 'archived'):
                 if k in d:
                     c.execute(f'UPDATE km_accounts SET {k}=? WHERE id=?', (1 if d[k] else 0, sid))
             if d.get('new_code'):
@@ -745,10 +820,47 @@ def _admin_post(h, path, d, a):
         with conn() as c:
             c.execute('UPDATE km_accounts SET extend_days=MAX(0,extend_days+?) WHERE id=?', (days, int(d['id'])))
         h.j({'ok': True}); return True
+    if path == '/api/km/admin/move':
+        tbl = {'block': ('km_blocks', None), 'lesson': ('km_lessons', 'block_id'), 'material': ('km_materials', 'lesson_id')}.get(d.get('what'))
+        if not tbl:
+            h.j({'error': 'Неверный запрос'}, 400); return True
+        with conn() as c:
+            _move(c, tbl[0], int(d['id']), 'up' if d.get('dir') == 'up' else 'down', tbl[1])
+        h.j({'ok': True}); return True
+    if path == '/api/km/admin/block/delete':
+        bid = int(d['id'])
+        with conn() as c:
+            for l in c.execute('SELECT id FROM km_lessons WHERE block_id=?', (bid,)).fetchall():
+                c.execute('DELETE FROM km_materials WHERE lesson_id=?', (l['id'],))
+            c.execute('DELETE FROM km_lessons WHERE block_id=?', (bid,))
+            c.execute('DELETE FROM km_blocks WHERE id=?', (bid,))
+        h.j({'ok': True}); return True
+    if path == '/api/km/admin/phrases':
+        ph = [str(x).strip()[:500] for x in (d.get('phrases') or []) if str(x).strip()][:40]
+        with conn() as c:
+            c.execute("INSERT OR REPLACE INTO km_kv(k,v) VALUES('phrases',?)", (json.dumps(ph, ensure_ascii=False),))
+        h.j({'ok': True}); return True
+    if path == '/api/km/admin/student/access':
+        sid, lid, mode = int(d['id']), int(d['lesson_id']), d.get('mode')
+        with conn() as c:
+            if mode in ('open', 'closed'):
+                c.execute('INSERT OR REPLACE INTO km_lesson_access(account_id,lesson_id,mode) VALUES(?,?,?)', (sid, lid, mode))
+            else:
+                c.execute('DELETE FROM km_lesson_access WHERE account_id=? AND lesson_id=?', (sid, lid))
+        h.j({'ok': True}); return True
+    if path == '/api/km/admin/student/delete':
+        sid = int(d['id'])
+        with conn() as c:
+            for t in ('km_sessions', 'km_progress', 'km_daily', 'km_drill_unlocks', 'km_submissions', 'km_lesson_access'):
+                c.execute(f'DELETE FROM {t} WHERE account_id=?', (sid,))
+            c.execute("DELETE FROM km_accounts WHERE id=? AND role='student'", (sid,))
+        h.j({'ok': True}); return True
     if path == '/api/km/admin/block/save':
         bid = int(d.get('id') or 0)
+        if not d.get('order_num'):
+            d['order_num'] = (row('SELECT MAX(order_num) n FROM km_blocks')['n'] or 0) + (0 if bid else 1)
         vals = (str(d.get('title', '')).strip(), str(d.get('subtitle', '')), str(d.get('cover', '')), str(d.get('description', '')),
-                int(d.get('order_num') or 1), 1 if d.get('published', True) else 0)
+                int(d.get('order_num') or 1), 0 if d.get('published') in (False, 0, '0') else 1)
         if not vals[0]:
             h.j({'error': 'Название обязательно'}, 400); return True
         with conn() as c:

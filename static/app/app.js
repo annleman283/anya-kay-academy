@@ -3,6 +3,7 @@
 'use strict';
 const $app = document.getElementById('app');
 const TK = 'km_token';
+const APP = '/app/';
 let ME = null, THEORY = null, STAGE = null, installEvt = null;
 
 /* ---------- helpers ---------- */
@@ -145,7 +146,7 @@ async function viewHome() {
   bindHome();
   const full = ME.keys.filter(k => k.state === 'full').length;
   const lastFull = ME.keys.map(k => k.state).lastIndexOf('full');
-  if (full > (ME.keys_seen || 0) && lastFull >= 0 && !document.querySelector('.kc')) keyCeremony(lastFull);
+  if (!ME.is_admin && full > (ME.keys_seen || 0) && lastFull >= 0 && !document.querySelector('.kc')) keyCeremony(lastFull);
 }
 function homeLine() {
   if (ME.day && ME.day >= 1) return ME.reqs.complete ? 'Все домашки приняты. Вы KEY MASTER.' : `Домашние задания: сдано ${ME.reqs.done} из ${ME.reqs.total}.`;
@@ -159,8 +160,8 @@ function installBanner() {
 }
 function homeInternship() {
   const t = ME.today, L = t.lesson;
-  const coverOf = L ? (ME.blocks.find(b => b.id === L.block_id) || {}).cover : '';
-  const today = `<div class="acc today">${L ? `<img class="ph" src="/app/${esc(coverOf || 'img/c-kafe.jpg')}" alt="">` : ''}
+  const Lb = L ? ME.blocks.find(b => b.id === L.block_id) : null;
+  const today = `<div class="acc today">${L ? `<img class="ph" src="${esc(cov(Lb || {}))}" alt="">` : ''}
      <div class="grow"><div class="lbl">Сегодня${L && L.duration_min ? ' · урок · ' + L.duration_min + ' мин' : ''}</div>
       <div class="caps" style="font-size:21px;margin-top:6px">${L ? esc(L.title) : 'Практика'}</div>
       <button class="tk" data-daily="bundles"><span class="ck ${t.bundles ? 'ok' : ''}"></span>10 минут пучков</button>
@@ -186,7 +187,7 @@ const reviewSummary = rv => {
 };
 function waveHtml(n = 30, played = 0) { const h = [8,14,22,12,26,18,10,24,16,28,12,20,9,18,24,14,8,22,16,11,19,26,13,9,15,21,10,17,23,12]; return `<div class="wave">${h.slice(0, n).map((v, i) => `<i style="height:${v}px;opacity:${i < played ? 1 : .35}"></i>`).join('')}</div>`; }
 function coversHtml() {
-  return `<div class="covers">${ME.blocks.map(b => `<a class="cv" href="#/block/${b.id}"><img src="/app/${esc(b.cover || 'img/c-kafe.jpg')}" alt="" loading="lazy">
+  return `<div class="covers">${ME.blocks.map(b => `<a class="cv" href="#/block/${b.id}"><img src="${esc(cov(b))}" alt="" loading="lazy">
     ${!b.open ? `<div class="lock">${svg('lock')}</div>` : ''}<div class="n"><div class="caps">${esc(b.title)}${b.subtitle && b.title.length < 9 && b.subtitle.length < 12 ? '<br>' + esc(b.subtitle) : ''}</div>
     <div class="lbl">${b.kind === 'drills' ? 'по вашим ошибкам' : b.done && b.done === b.lessons.length ? 'пройдено' : b.done ? b.done + ' из ' + b.lessons.length : b.lessons.length + ' ' + plural(b.lessons.length, 'урок', 'урока', 'уроков')}</div></div></a>`).join('')}</div>`;
 }
@@ -299,7 +300,7 @@ function lessonGroups() {
   const bonus = ME.blocks.filter(b => b.kind === 'bonus');
   const rest = ME.blocks.filter(b => !bonus.includes(b));
   const open = rest.filter(b => b.open), soon = rest.filter(b => !b.open);
-  const card = (b, lock) => `<a class="cv" href="#/block/${b.id}"><img src="/app/${esc(b.cover || 'img/c-kafe.jpg')}" alt="" loading="lazy">${lock ? `<div class="lock">${svg('lock')}</div>` : ''}
+  const card = (b, lock) => `<a class="cv" href="#/block/${b.id}"><img src="${esc(cov(b))}" alt="" loading="lazy">${lock ? `<div class="lock">${svg('lock')}</div>` : ''}
      <div class="n"><div class="caps">${esc(b.title)}</div><div class="lbl">${lock ? 'Откроется после домашек' : b.kind === 'bonus' ? esc(b.subtitle || '') : b.kind === 'drills' ? esc(b.subtitle || '') : b.done === b.lessons.length ? 'Пройдено' : b.done + ' из ' + b.lessons.length}</div></div></a>`;
   return `${open.length ? `<div class="sec"><span class="lbl">Открыто сейчас</span><div class="blocks-grid" style="margin-top:12px">${open.map(b => card(b)).join('')}</div></div>` : ''}
    ${soon.length ? `<div class="sec"><span class="lbl">Скоро</span><div class="blocks-grid sm" style="margin-top:12px">${soon.map(b => card(b, true)).join('')}</div></div>` : ''}
@@ -315,7 +316,7 @@ async function viewBlock(id) {
     files = ls.filter(Boolean).map(L => `<div class="sec">${ls.length > 1 ? `<span class="lbl">${esc(L.title)}</span>` : ''}${L.materials.map(m => `<a class="card doc" href="${esc(m.href)}" target="_blank" rel="noopener"><div class="ic" data-ext="${ext(m.href)}"></div><div class="grow"><div style="font:500 14.5px Manrope">${esc(m.caption)}</div>${m.note ? `<div class="small">${esc(m.note)}</div>` : ''}</div></a>`).join('')}</div>`).join('');
   }
   shell('#/lessons', `${topbar('#/lessons')}
-   <div class="bcov"><img src="/app/${esc(b.cover || 'img/c-kafe.jpg')}" alt=""><div class="t"><div class="lbl">${b.kind === 'bonus' ? 'Бонусы' : 'Блок ' + String(b.order_num).padStart(2, '0')}</div><div class="caps">${esc(b.title)}</div>${b.subtitle && b.kind !== 'drills' ? `<div class="small">${esc(b.subtitle)}</div>` : ''}</div></div>
+   <div class="bcov"><img src="${esc(cov(b))}" alt=""><div class="t"><div class="lbl">${b.kind === 'bonus' ? 'Бонусы' : 'Блок ' + String(b.order_num).padStart(2, '0')}</div><div class="caps">${esc(b.title)}</div>${b.subtitle && b.kind !== 'drills' ? `<div class="small">${esc(b.subtitle)}</div>` : ''}</div></div>
    ${b.description ? `<div class="p" style="margin-top:14px">${esc(b.description)}</div>` : ''}
    ${b.kind === 'bonus' ? files : `<div style="display:flex;justify-content:space-between;align-items:center;margin:18px 4px 12px"><div class="small">${b.lessons.length} ${plural(b.lessons.length, 'урок', 'урока', 'уроков')}${b.minutes ? ' · ' + b.minutes + ' минут' : ''}</div>
     ${b.kind !== 'drills' ? `<div class="lbl">${b.done} / ${b.lessons.length}</div>` : ''}</div>
@@ -701,35 +702,73 @@ async function viewAdmin() {
    <div class="seg">${tabs.map(([k, t]) => `<button data-at="${k}" class="${ATAB === k ? 'on' : ''}">${t}</button>`).join('')}</div><div id="ab"><div class="spin"></div></div>`);
   $app.querySelectorAll('[data-at]').forEach(b => b.onclick = () => { ATAB = b.dataset.at; viewAdmin(); });
   const box = document.getElementById('ab');
-  const kindName = KIND;
   if (ATAB === 'queue') {
     const q = await api('/api/km/admin/queue');
-    const item = w => { const im = w.photo_urls.find(u => fileKind(u) === 'image'); return `<a class="row" href="#/admin/work/${w.id}">${im ? `<img src="${esc(im)}" style="width:52px;height:52px;border-radius:12px;object-fit:cover;flex:none" alt="">` : `<div class="num">?</div>`}
-      <div class="tt">${esc(w.student_name)} · ${kindName[w.kind]}${w.effect || w.volume ? ' · ' + esc(w.effect || w.volume) : ''}${w.mannequin ? ' · манекен' : ''}<small>${fdate(w.created_at)}${w.lesson_title ? ' · ' + esc(w.lesson_title) : ''}${w.self_tags.length ? ' · ' + esc(w.self_tags.join(', ')) : ''}${w.kind === 'question' ? ' · ' + esc(w.self_note.slice(0, 60)) : ''}</small></div>
-      ${w.status === 'new' ? `<div class="st play">${svg('play')}</div>` : w.verdict === 'redo' ? '<span class="chip dark">доделать</span>' : `<div class="st done">${svg('check')}</div>`}</a>`; };
-    const byStudent = {}; q.new.forEach(w => (byStudent[w.student_name] = byStudent[w.student_name] || []).push(w));
-    box.innerHTML = `${q.new.length ? Object.entries(byStudent).map(([nm, ws]) => `<div class="sec"><div class="sech"><span class="lbl">${esc(nm)}</span><span class="lbl">ждут ${ws.length}</span></div>${ws.map(item).join('')}</div>`).join('') : '<div class="sec"><span class="lbl">Ждут проверки</span><div class="card" style="padding:18px"><div class="p">Всё проверено.</div></div></div>'}
-      ${q.auto && q.auto.length ? `<details class="sec hist"><summary class="lbl">Засчитаны сами&nbsp;·&nbsp;${q.auto.length}</summary><div class="small" style="margin:8px 4px">Это письменные задания. Откройте, если хотите что-то поправить: можно вернуть на доработку.</div>${q.auto.map(item).join('')}</details>` : ''}
-      ${q.done.length ? `<div class="sec"><span class="lbl">Недавно проверены</span>${q.done.map(item).join('')}</div>` : ''}`;
+    const isQ = w => w.kind === 'question';
+    const works = q.new.filter(w => !isQ(w)), qs = q.new.filter(isQ);
+    const draw = () => {
+      const list = QTAB === 'q' ? qs : works;
+      const by = {}; list.forEach(w => (by[w.student_name] = by[w.student_name] || []).push(w));
+      const recent = q.done.filter(w => QTAB === 'q' ? isQ(w) : !isQ(w));
+      box.innerHTML = `<div class="seg sm2" style="margin-top:14px">${[['w', 'Работы и домашки' + (works.length ? ' · ' + works.length : '')], ['q', 'Вопросы' + (qs.length ? ' · ' + qs.length : '')]].map(([k, t]) => `<button data-qt="${k}" class="${QTAB === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+       ${list.length ? Object.entries(by).map(([nm, ws]) => `<div class="sec"><div class="sech"><span class="lbl">${esc(nm)}</span><span class="lbl">ждут ${ws.length}</span></div>${ws.map(admItem).join('')}</div>`).join('')
+         : `<div class="sec"><div class="card" style="padding:18px"><div class="p">${QTAB === 'q' ? 'Новых вопросов нет.' : 'Всё проверено.'}</div></div></div>`}
+       ${QTAB === 'w' && q.auto && q.auto.length ? `<details class="sec hist"><summary class="lbl">Засчитаны сами&nbsp;·&nbsp;${q.auto.length}</summary><div class="small" style="margin:8px 4px">Письменные домашки засчитываются сразу. Откройте, если хотите вернуть на доработку.</div>${q.auto.map(admItem).join('')}</details>` : ''}
+       ${recent.length ? `<details class="sec hist"><summary class="lbl">Недавно ${QTAB === 'q' ? 'отвечены' : 'проверены'}&nbsp;·&nbsp;${recent.length}</summary>${recent.map(admItem).join('')}</details>` : ''}`;
+      box.querySelectorAll('[data-qt]').forEach(b => b.onclick = () => { QTAB = b.dataset.qt; draw(); });
+    };
+    draw();
   } else if (ATAB === 'students') {
     const st = await api('/api/km/admin/students');
+    const act = st.filter(s => !s.archived), arch = st.filter(s => s.archived);
+    const scored = act.map(s => [s, attention(s)]).sort((x, y) => (y[1].length ? 1 : 0) - (x[1].length ? 1 : 0) || (y[0].waiting || 0) - (x[0].waiting || 0));
+    const row_ = (s, why) => `<a class="row" href="#/admin/student/${s.id}"><div class="ava" style="flex:none">${esc(s.name[0] || '?')}</div>
+      <div class="tt">${esc(s.name)}<small>${(s.course || 'vip').toUpperCase()} · ${stageText(s)}${s.last_seen ? ' · была ' + fdate(s.last_seen) : ' · ещё не входила'}</small>
+      ${why && why.length ? `<small style="color:var(--bd);font-weight:500">${why.map(esc).join(' · ')}</small>` : ''}</div>
+      ${s.waiting ? `<span class="badge">${s.waiting}</span>` : ''}</a>`;
+    const need = scored.filter(x => x[1].length), rest = scored.filter(x => !x[1].length);
     box.innerHTML = `<div class="sec"><a class="btn" href="#/admin/student/new">Добавить ученицу</a></div>
-     <div class="sec">${st.map(s => `<a class="row" href="#/admin/student/${s.id}"><div class="ava" style="flex:none">${esc(s.name[0] || '?')}</div>
-      <div class="tt">${esc(s.name)}<small>${(s.course || 'vip').toUpperCase()} · ${s.day && s.day >= 1 ? 'сдано ' + s.req.done + ' из ' + s.req.total : s.start_date ? 'старт ' + fdate(s.start_date) : 'теория ' + s.theory.done + '/' + s.theory.total}${s.last_seen ? ' · была ' + fdate(s.last_seen) : ' · ещё не входила'}</small></div>
-      ${s.waiting ? `<span class="badge">${s.waiting}</span>` : ''}${s.master_awarded ? '<span class="chip dark">master</span>' : ''}</a>`).join('') || '<div class="card" style="padding:18px"><div class="p">Пока никого. Добавьте первую ученицу.</div></div>'}</div>`;
+     ${need.length ? `<div class="sec"><span class="lbl">Нужно внимание</span>${need.map(([s, w]) => row_(s, w)).join('')}</div>` : ''}
+     <div class="sec">${need.length ? '<span class="lbl">Все остальные</span>' : ''}${rest.map(([s]) => row_(s)).join('') || (need.length ? '' : '<div class="card" style="padding:18px"><div class="p">Пока никого. Добавьте первую ученицу.</div></div>')}</div>
+     ${arch.length ? `<details class="sec hist"><summary class="lbl">Архив · ${arch.length}</summary>${arch.map(s => row_(s)).join('')}</details>` : ''}`;
   } else {
     const bl = await api('/api/km/admin/content');
-    box.innerHTML = bl.map(b => `<div class="sec"><span class="lbl">${esc(b.title)} ${esc(b.subtitle || '')}</span>
-      ${b.lessons.map((l, i) => `<a class="row ${l.published ? '' : 'dim'}" href="#/admin/lesson/${l.id}"><div class="num">${ROMAN[i + 1] || i + 1}</div><div class="tt">${esc(l.title)}<small>${l.drill_tag ? 'Тренажёр · ' + esc(l.drill_tag) : l.task ? 'с домашкой' : 'без домашки'}${l.video_url || l.video_file ? ' · видео есть' : ' · без видео'}${l.konspekt ? ' · конспект' : ''}${l.published ? '' : ' · скрыт'}</small></div>
-       <div class="st ${l.video_url || l.video_file ? 'done' : 'wait'}">${svg(l.video_url || l.video_file ? 'check' : 'play')}</div></a>`).join('')}
-      <a class="link" href="#/admin/lesson/new?block=${b.id}">+ Урок в блок</a></div>`).join('');
+    box.innerHTML = `<div class="small" style="margin:14px 4px 0">Стрелками меняете порядок. Нажмите на блок или урок, чтобы изменить.</div>
+     ${bl.map(b => `<div class="sec"><div class="card brow ${b.published ? '' : 'dim'}"><img src="${esc(cov(b))}" alt=""><a class="grow" href="#/admin/block/${b.id}"><div style="font:500 15px Manrope;color:var(--bd)">${esc(b.title)}</div><div class="small">${esc(b.subtitle || '')}${b.published ? '' : ' · скрыт'} · изменить</div></a>${arrows('block', b.id)}</div>
+      ${b.lessons.map((l, i) => `<div class="row ${l.published ? '' : 'dim'}"><div class="num">${ROMAN[i + 1] || i + 1}</div><a class="tt" href="#/admin/lesson/${l.id}">${esc(l.title)}<small>${l.drill_tag ? 'Тренажёр · ' + esc(l.drill_tag) : l.task ? 'с домашкой' : 'без домашки'}${l.video_url || l.video_file ? ' · видео есть' : ' · без видео'}${l.materials.length ? ' · файлов ' + l.materials.length : ''}${l.published ? '' : ' · скрыт'}</small></a>${arrows('lesson', l.id)}</div>`).join('')}
+      <a class="link" href="#/admin/lesson/new?block=${b.id}">+ Урок в блок «${esc(b.title)}»</a></div>`).join('')}
+     <div class="sec"><a class="btn ghostb" href="#/admin/block/new">+ Новый блок</a></div>`;
+    box.querySelectorAll('[data-mv]').forEach(b => b.onclick = async () => { const [what, id, dir] = b.dataset.mv.split(':'); await api('/api/km/admin/move', { body: { what, id: +id, dir } }); viewAdmin(); });
   }
+}
+let QTAB = 'w';
+const arrows = (what, id) => `<span class="arw"><button data-mv="${what}:${id}:up" aria-label="Выше">↑</button><button data-mv="${what}:${id}:down" aria-label="Ниже">↓</button></span>`;
+const cov = b => b.cover_src || APP + (b.cover || 'img/c-kafe.jpg');
+function admItem(w) {
+  const im = w.photo_urls.find(u => fileKind(u) === 'image');
+  return `<a class="row" href="#/admin/work/${w.id}">${im ? `<img src="${esc(im)}" style="width:52px;height:52px;border-radius:12px;object-fit:cover;flex:none" alt="">` : `<div class="num">${w.kind === 'question' ? '?' : '✎'}</div>`}
+   <div class="tt">${esc(w.student_name || '')}${w.student_name ? ' · ' : ''}${KIND[w.kind]}${w.effect || w.volume ? ' · ' + esc(w.effect || w.volume) : ''}${w.mannequin ? ' · манекен' : ''}<small>${fdate(w.created_at)}${w.lesson_title ? ' · ' + esc(w.lesson_title) : ''}${w.self_note ? ' · ' + esc(w.self_note.slice(0, 60)) : ''}</small></div>
+   ${w.status === 'new' ? `<div class="st play">${svg('play')}</div>` : w.verdict === 'redo' ? '<span class="chip dark">доделать</span>' : `<div class="st done">${svg('check')}</div>`}</a>`;
+}
+function stageText(s) {
+  if (s.day && s.day >= 1) return 'стажировка, день ' + s.day + ' · сдано ' + s.req.done + ' из ' + s.req.total;
+  if (s.start_date) return 'практика, стажировка с ' + fdate(s.start_date);
+  return 'теория ' + s.theory.done + ' из ' + s.theory.total;
+}
+function attention(s) {
+  const out = [], since = s.last_seen ? Math.floor((Date.now() - new Date(s.last_seen.replace(' ', 'T') + 'Z')) / 864e5) : null;
+  if (s.waiting) out.push('ждёт проверки: ' + s.waiting);
+  const redo = (s.req.sections || []).flatMap(x => x.items).filter(x => x.status === 'redo').length;
+  if (redo) out.push('на доработке: ' + redo);
+  if (s.day >= 1 && (since === null || since >= 5)) out.push(since === null ? 'не заходила' : 'не заходит ' + since + ' дн.');
+  if (s.day >= 1 && !s.req.complete && s.req.days_left != null && s.req.days_left <= 14) out.push(s.req.days_left < 0 ? 'срок закончился' : 'до конца срока ' + s.req.days_left + ' дн.');
+  return out;
 }
 async function viewAdminWork(id) {
   await loadMe();
   const w = await api('/api/km/work/' + id);
   const tags = {}; (w.review_tags || []).forEach(t => tags[t.tag] = t.verdict);
-  if (w.status === 'new') (w.self_tags || []).forEach(t => tags[t] = 'agree');
+  let PH = []; try { PH = await api('/api/km/admin/phrases'); } catch (e) {}
   let voice = w.review_voice || '', rec = null, chunks = [], t0 = 0, timer = null;
   const kindName = KIND;
   const draw = () => {
@@ -743,19 +782,25 @@ async function viewAdminWork(id) {
       ${w.self_note ? `<div class="card" style="padding:14px 16px;margin-top:12px"><div class="lbl">${w.kind === 'question' ? 'Вопрос' : 'Её разбор'}</div><div class="p" style="margin-top:6px;white-space:pre-line">${esc(w.self_note)}</div></div>` : ''}
       ${(w.self_tags || []).length ? `<div class="small" style="margin-top:10px">Отметила сама: ${esc(w.self_tags.join(', '))}</div>` : ''}
      </div><div>
-      ${w.kind !== 'question' ? `<div class="sec" style="margin-top:0"><span class="lbl">Ошибки</span><div class="small" style="margin-bottom:10px">Нажмите один раз: «согласна». Ещё раз: «добавила». Ещё раз: убрать. По каждой ошибке ученице откроется тренажёр.</div>
-       <div class="tags">${ME.tags.map(t => `<button class="tg ${tags[t] === 'agree' ? 'on' : tags[t] === 'added' ? 'on add' : ''}" data-tag="${t}">${t}${tags[t] === 'added' ? ' · добавила' : tags[t] === 'agree' ? ' · согласна' : ''}</button>`).join('')}</div></div>` : ''}
+      ${w.kind !== 'question' ? `<div class="sec" style="margin-top:0"><span class="lbl">Ошибки</span><div class="small" style="margin-bottom:10px">Отметьте, что видите. По каждой ошибке ученице откроется тренажёр.</div>
+       <div class="tags">${ME.tags.map(t => `<button class="tg ${tags[t] ? 'on' : ''}" data-tag="${t}">${t}</button>`).join('')}</div></div>` : ''}
       <div class="sec"><span class="lbl">Голосовое</span>
        <div class="card rec ${rec ? 'on' : ''}"><button class="dot" id="rb">${svg(rec ? 'stop' : 'mic')}</button><div class="grow small" id="rt">${rec ? 'Запись… нажмите, чтобы остановить' : voice ? 'Голосовое записано' : 'Нажмите и говорите'}</div>${voice && !rec ? '<button class="link" id="rd">Удалить</button>' : ''}</div>
        ${voice && !rec ? `<audio controls src="/api/km/media/${esc(voice.slice(8))}" style="margin-top:10px"></audio>` : ''}</div>
-      <div class="sec"><span class="lbl">Текст</span><textarea class="field" id="rtx" placeholder="Коротко, что получилось и что тренировать">${esc(w.review_text || '')}</textarea></div>
+      <div class="sec"><span class="lbl">Текст</span><textarea class="field" id="rtx" placeholder="Коротко, что получилось и что тренировать">${esc(w.review_text || '')}</textarea>
+       <div class="phr">${PH.map((p, i) => `<span class="ph1"><button class="tg" data-ph="${i}">${esc(p)}</button><button class="phx" data-phx="${i}" aria-label="Убрать">×</button></span>`).join('')}</div>
+       <button class="link" id="phs" style="margin-top:8px">Сохранить текст как готовую фразу</button></div>
       ${w.kind === 'question' ? `<button class="btn" id="rs" data-v="">${w.status === 'reviewed' ? 'Обновить ответ' : 'Ответить'}</button>`
        : `${w.kind === 'work' && ['Классика', '2D', '3D'].includes(w.effect) && !w.mannequin ? `<label class="speedok"><input type="checkbox" id="spd" ${w.speed_ok ? 'checked' : ''}><span class="p">Время в норме (${w.effect === 'Классика' ? 'классика до 3:00' : 'объём до 3:30'})<small class="small" style="display:block">Засчитается скорость, если нажмёте «Принято»</small></span></label>` : ''}
           <div class="row2" style="margin-top:14px"><button class="btn" id="rs" data-v="accepted">Принято</button><button class="btn ghostb" id="rr" data-v="redo">На доработку</button></div>
           <div class="small" style="margin-top:8px">«На доработку»: ученица увидит ваш комментарий и сдаст заново. В зачёт идёт только принятое.</div>`}
      </div></div>`, { narrow: true });
     $app.querySelectorAll('[data-lb]').forEach(i => i.onclick = () => lightbox(i.src));
-    $app.querySelectorAll('[data-tag]').forEach(b => b.onclick = () => { const t = b.dataset.tag; tags[t] = !tags[t] ? 'agree' : tags[t] === 'agree' ? 'added' : undefined; if (!tags[t]) delete tags[t]; keepText(); draw(); });
+    $app.querySelectorAll('[data-tag]').forEach(b => b.onclick = () => { const t = b.dataset.tag; if (tags[t]) delete tags[t]; else tags[t] = 'added'; keepText(); draw(); });
+    $app.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { const t = document.getElementById('rtx'); const p = PH[+b.dataset.ph]; t.value = t.value.trim() ? t.value.trim() + (/[.!?]$/.test(t.value.trim()) ? ' ' : '. ') + p : p; t.focus(); });
+    const savePH = async () => { keepText(); await api('/api/km/admin/phrases', { body: { phrases: PH } }); draw(); };
+    $app.querySelectorAll('[data-phx]').forEach(b => b.onclick = () => { if (!confirm('Убрать эту фразу из готовых?')) return; PH.splice(+b.dataset.phx, 1); savePH(); });
+    document.getElementById('phs').onclick = () => { const v = document.getElementById('rtx').value.trim(); if (!v) return toast('Сначала напишите текст'); if (PH.includes(v)) return toast('Такая фраза уже есть'); PH.push(v); savePH().then(() => toast('Фраза сохранена')); };
     const rd = document.getElementById('rd'); if (rd) rd.onclick = () => { voice = ''; keepText(); draw(); };
     document.getElementById('rb').onclick = async () => {
       if (rec) { rec.stop(); return; }
@@ -790,13 +835,45 @@ async function viewAdminWork(id) {
   const keepText = () => { const t = document.getElementById('rtx'); if (t) w.review_text = t.value; const sp = document.getElementById('spd'); if (sp) w.speed_ok = sp.checked ? 1 : 0; };
   draw();
 }
+let STAB = 'lessons';
 async function viewAdminStudent(id) {
   await loadMe();
-  const list = id === 'new' ? [] : await api('/api/km/admin/students');
-  const s = list.find(x => x.id === +id) || { name: '', email: '', start_date: '', note: '' };
+  if (id === 'new') STAB = 'data';
+  const D = id === 'new' ? null : await api('/api/km/admin/student/' + id);
+  const s = D ? D.account : { name: '', email: '', start_date: '', note: '', course: 'vip' };
+  const R = D ? D.reqs : null;
   const link = s.invite_token ? location.origin + '/app/?invite=' + s.invite_token : '';
+  const pct = R && R.total ? Math.round(R.done / R.total * 100) : 0;
+  const stage = !D ? '' : s.stage === 'internship' ? 'Стажировка · день ' + s.day + ' из 60' : s.stage === 'practice' ? 'Практика · стажировка с ' + fdate(s.start_date) : 'Теория · ' + s.theory.done + ' из ' + s.theory.total + ' уроков';
+  const HW = { done: 'домашка принята', pending: 'домашка на проверке', redo: 'домашка на доработке', todo: 'домашка не сдана' };
+  const lessonLine = l => {
+    const st = l.state === 'done' ? ['done', 'check', 'пройден'] : l.state === 'open' ? ['play', 'play', 'открыт'] : ['lock', 'lock', 'закрыт'];
+    const bits = [st[2], l.hw ? HW[l.hw] : '', l.watched ? 'видео просмотрено' : l.position_sec ? 'видео до ' + Math.floor(l.position_sec / 60) + ' мин' : ''].filter(Boolean);
+    return `<div class="row ${l.state === 'locked' ? 'dim' : ''}"><div class="st ${st[0]}">${svg(st[1])}</div>
+      <${l.hw_id ? `a href="#/admin/work/${l.hw_id}"` : 'div'} class="tt">${esc(l.title)}<small>${esc(bits.join(' · '))}${l.access !== 'auto' ? ` · <b style="color:var(--bd);font-weight:600">${l.access === 'open' ? 'открыли вручную' : 'закрыли вручную'}</b>` : ''}</small></${l.hw_id ? 'a' : 'div'}>
+      <select class="acs ${esc(l.access || 'auto')}" data-acc="${l.id}" aria-label="Доступ">${[['auto', 'По порядку'], ['open', 'Открыть'], ['closed', 'Закрыть']].map(([k, t]) => `<option value="${k}" ${l.access === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`;
+  };
+  const tabs = [['lessons', 'Уроки'], ['hw', 'Домашки'], ['q', 'Вопросы' + (D && D.questions.length ? ' · ' + D.questions.length : '')], ['data', 'Данные']];
+  const body = !D || STAB === 'data' ? '' : STAB === 'lessons'
+    ? `<div class="small" style="margin:12px 4px 0">«По порядку»: урок откроется, когда она сдаст предыдущую домашку. «Открыть» и «Закрыть» работают только для этой ученицы.</div>
+       ${D.blocks.map(b => `<div class="sec"><div class="sech"><span class="lbl">${esc(b.title)}</span><span class="lbl">${b.lessons.filter(l => l.state === 'done').length} / ${b.lessons.length}</span></div>${b.lessons.map(lessonLine).join('')}</div>`).join('')}
+       ${D.drills.length ? `<div class="sec"><span class="lbl">Тренажёры, которые вы ей открыли</span>${D.drills.map(d => `<div class="row"><div class="tt">${esc(d.title)}<small>${fdate(d.created_at)}</small></div></div>`).join('')}</div>` : ''}`
+    : STAB === 'hw'
+    ? R.sections.map(sec => `<div class="sec"><div class="sech"><span class="lbl">${esc(sec.title)}</span><span class="lbl">${sec.items.filter(x => x.status === 'done').length} / ${sec.items.length}</span></div>
+       ${sec.items.map(it => { const stt = STATUS[it.status] || ['', '']; return `<${it.sub_id ? `a href="#/admin/work/${it.sub_id}"` : 'div'} class="row req ${it.status}"><div class="st ${it.status === 'done' ? 'done' : it.status === 'locked' ? 'lock' : it.status === 'redo' ? 'redo' : 'todo'}">${it.status === 'done' ? svg('check') : it.status === 'locked' ? svg('lock') : it.status === 'redo' ? svg('back') : ''}</div>
+        <div class="tt">${esc(it.title)}${it.note && it.status !== 'locked' ? `<small>${esc(it.note)}</small>` : ''}</div>${stt[0] ? `<span class="chip ${stt[1]}">${it.status === 'pending' ? 'проверить' : stt[0]}</span>` : '<span class="chip soft">закрыта</span>'}</${it.sub_id ? 'a' : 'div'}>`; }).join('')}</div>`).join('')
+      + (D.works.length ? `<details class="sec hist"><summary class="lbl">Всё, что она присылала · ${D.works.length}</summary>${D.works.map(admItem).join('')}</details>` : '')
+    : D.questions.length ? `<div class="sec">${D.questions.map(admItem).join('')}</div>` : '<div class="sec"><div class="card" style="padding:18px"><div class="p">Вопросов пока не было.</div></div></div>';
   shell('#/admin', `${topbar('#/admin')}<div class="hello"><div class="scrp">${id === 'new' ? 'новая' : 'ученица'}</div><div class="caps">${esc(s.name || 'Ученица')}</div></div>
-   <form id="sf" class="sec">
+   ${D ? `<div class="card" style="padding:18px;margin-top:14px"><div class="sech"><span class="lbl">${esc(R.course_label)}</span><span class="lbl">${s.last_seen ? 'была ' + fdate(s.last_seen) : 'ещё не входила'}</span></div>
+     <div style="font:500 16px Manrope;color:var(--bd);margin-top:10px">${esc(stage)}</div>
+     <div class="kk-row">${s.keys.map(k => `<span class="kk2 ${k.state}"><img src="${APP}img/key.png" alt="">${esc(k.name)}</span>`).join('')}</div>
+     ${s.start_date ? `<div class="daynum" style="margin-top:12px"><b>${R.done}</b><span> из ${R.total} домашек принято</span></div><div class="bar" style="margin-top:10px"><i style="width:${pct}%"></i></div>
+     <div class="small" style="margin-top:8px">${R.complete ? 'Всё принято, сертификат можно выдавать' : 'Сдать до ' + fdate(R.end_date) + (s.extend_days ? ' (продлено на ' + s.extend_days + ' дн.)' : '')}</div>` : ''}
+     ${s.goal ? `<div class="small" style="margin-top:10px"><b style="color:var(--bd);font-weight:500">Цель:</b> ${esc(s.goal)}</div>` : ''}</div>
+    <div class="seg" style="margin-top:16px">${tabs.map(([k, t]) => `<button data-st="${k}" class="${STAB === k ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
+   ${body}
+   ${!D || STAB === 'data' ? `<form id="sf" class="sec">
     <div class="form-row"><label class="lbl">Имя и фамилия</label><input class="field sm" name="name" value="${esc(s.name)}" required></div>
     <div class="form-row"><label class="lbl">Почта</label><input class="field sm" name="email" type="email" value="${esc(s.email || '')}"></div>
     <div class="form-row"><label class="lbl">Курс</label><div class="seg" style="margin-top:6px">${[['basic', 'BASIC · 3 дня'], ['vip', 'VIP · 6 дней']].map(([k, t]) => `<button type="button" data-course="${k}" class="${(s.course || 'vip') === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
@@ -808,32 +885,62 @@ async function viewAdminStudent(id) {
      <div class="card copy"><div class="grow">${esc(link)}</div><button class="link" data-copy="${esc(link)}">Копировать</button></div>
      <div class="small" style="margin:8px 4px 0">Отправьте ссылку ученице: она откроет её и сразу войдёт. Или вход по почте и коду: <b style="color:var(--bd)">${esc(s.login_code)}</b></div>
      <button class="btn ghostb sm" id="nc" style="margin-top:12px">Новый код и ссылка</button></div>
-    <div class="sec card" style="padding:16px 18px"><label style="display:flex;gap:12px;align-items:center"><input type="checkbox" id="th" ${s.theory_done ? 'checked' : ''}><span class="p">Теория пройдена (ключ «Теория»)</span></label>
-</div>
-    ${s.goal ? `<div class="sec card" style="padding:16px 18px"><div class="lbl">Её цель</div><div class="p" style="margin-top:6px">${esc(s.goal)}</div></div>` : ''}
-    ${s.req && s.start_date ? `<div class="sec card" style="padding:16px 18px"><div class="sech"><span class="lbl">Сдано</span><span class="lbl">${s.req.done} из ${s.req.total}</span></div>
-      <div class="bar" style="margin-top:12px"><i style="width:${s.req.total ? Math.round(s.req.done / s.req.total * 100) : 0}%"></i></div>
-      <div class="small" style="margin-top:10px">${s.req.complete ? 'Всё принято, сертификат можно выдавать' : 'Сдать до ' + fdate(s.req.end_date) + (s.extend_days ? ' (продлено на ' + s.extend_days + ' дн.)' : '')}</div>
-      ${s.req.sections.map(sec => `<div class="small" style="margin-top:8px"><b style="color:var(--bd);font-weight:500">${esc(sec.title)}:</b> ${sec.items.filter(x => x.status === 'done').length} из ${sec.items.length}${sec.items.filter(x => x.status === 'redo').length ? ' · на доработке ' + sec.items.filter(x => x.status === 'redo').length : ''}</div>`).join('')}
-      <button class="btn ghostb sm" id="ext" style="margin-top:14px">Продлить срок</button></div>` : ''}` : ''}`, { narrow: true });
+    <div class="sec card" style="padding:16px 18px"><label style="display:flex;gap:12px;align-items:center"><input type="checkbox" id="th" ${s.theory_done ? 'checked' : ''}><span class="p">Теория пройдена (ключ «Теория»)</span></label></div>
+    ${R && s.start_date ? '<button class="btn ghostb sm sec" id="ext">Продлить срок</button>' : ''}
+    <div class="sec row2"><button class="btn ghostb sm" id="arc">${s.archived ? 'Вернуть из архива' : 'В архив'}</button><button class="btn ghostb sm" id="del">Удалить ученицу</button></div>` : ''}` : ''}`, { narrow: true });
+  $app.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { STAB = b.dataset.st; viewAdminStudent(id); });
+  $app.querySelectorAll('[data-acc]').forEach(sel => sel.onchange = async () => { await api('/api/km/admin/student/access', { body: { id: s.id, lesson_id: +sel.dataset.acc, mode: sel.value } }); toast(sel.value === 'open' ? 'Урок открыт для неё' : sel.value === 'closed' ? 'Урок закрыт для неё' : 'Урок снова по порядку'); viewAdminStudent(id); });
   $app.querySelectorAll('[data-course]').forEach(b => b.onclick = () => { s.course = b.dataset.course; $app.querySelectorAll('[data-course]').forEach(x => x.classList.toggle('on', x === b)); });
   const ex = document.getElementById('ext'); if (ex) ex.onclick = () => sheet(`<div class="lbl">Стажировка</div><div class="caps" style="font-size:30px;margin-top:10px">Продлить срок</div>
-     <div class="p" style="margin:12px 0 16px">Сейчас сдать до ${fdate(s.req.end_date)}. На сколько продлить?</div>
+     <div class="p" style="margin:12px 0 16px">Сейчас сдать до ${fdate(R.end_date)}. На сколько продлить?</div>
      ${[[7, 'На 1 неделю'], [14, 'На 2 недели'], [30, 'На месяц']].map(([d, t]) => `<button class="btn ghostb" data-d="${d}" style="margin-bottom:8px">${t}</button>`).join('')}
      ${s.extend_days ? '<button class="link" data-d="-7" style="margin-top:8px">Убрать неделю продления</button>' : ''}`, (el, close) => {
      el.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => { await api('/api/km/admin/student/extend', { body: { id: s.id, days: +b.dataset.d } }); close(); toast('Срок изменён'); viewAdminStudent(id); });
    });
-  document.getElementById('sf').onsubmit = async e => {
+  const sf = document.getElementById('sf');
+  if (sf) sf.onsubmit = async e => {
     e.preventDefault(); const f = e.target;
     try {
       const r = await api('/api/km/admin/student/save', { body: { id: id === 'new' ? 0 : +id, course: s.course || 'vip', name: f.name.value, email: f.email.value, start_date: f.start_date.value, note: f.note.value, tg_user_id: f.tg_user_id ? f.tg_user_id.value : '' } });
-      toast('Сохранено'); go('#/admin/student/' + r.id); if (id !== 'new') viewAdminStudent(r.id);
+      toast('Сохранено'); if (id === 'new') { STAB = 'data'; go('#/admin/student/' + r.id); } else viewAdminStudent(r.id);
     } catch (er) { toast(er.message); }
   };
   $app.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Ссылка скопирована'); } catch (e) { toast('Не получилось скопировать'); } });
-  const flag = (el, k) => { if (el) el.onchange = () => api('/api/km/admin/student/flags', { body: { id: s.id, [k]: el.checked } }).then(() => toast('Сохранено')); };
-  flag(document.getElementById('th'), 'theory_done');
+  const th = document.getElementById('th'); if (th) th.onchange = () => api('/api/km/admin/student/flags', { body: { id: s.id, theory_done: th.checked } }).then(() => toast('Сохранено'));
+  const arc = document.getElementById('arc'); if (arc) arc.onclick = async () => { await api('/api/km/admin/student/flags', { body: { id: s.id, archived: !s.archived } }); toast(s.archived ? 'Вернули из архива' : 'Перенесли в архив'); ATAB = 'students'; go('#/admin'); };
+  const del = document.getElementById('del'); if (del) del.onclick = async () => { if (!confirm('Удалить ученицу и все её работы? Это нельзя отменить.')) return; await api('/api/km/admin/student/delete', { body: { id: s.id } }); toast('Ученица удалена'); ATAB = 'students'; go('#/admin'); };
   const nc = document.getElementById('nc'); if (nc) nc.onclick = async () => { if (!confirm('Старая ссылка и код перестанут работать. Продолжить?')) return; await api('/api/km/admin/student/flags', { body: { id: s.id, new_code: true } }); viewAdminStudent(s.id); };
+}
+async function viewAdminBlock(id) {
+  await loadMe();
+  const bl = await api('/api/km/admin/content');
+  const b = bl.find(x => x.id === +id) || { id: 0, title: '', subtitle: '', description: '', cover: '', published: 1, lessons: [] };
+  const st = { cover: b.cover, src: b.id ? cov(b) : '' };
+  const draw = () => {
+    shell('#/admin', `${topbar('#/admin')}<div class="hello"><div class="scrp">блок</div><div class="caps" style="font-size:32px">${esc(b.title || 'Новый блок')}</div></div>
+     <form id="bf" class="sec">
+      <div class="form-row"><label class="lbl">Обложка</label>${st.src ? `<img src="${esc(st.src)}" class="bprev" alt="">` : ''}
+       <label class="pill ghostp" style="display:inline-flex;cursor:pointer">${st.src ? 'Заменить картинку' : 'Загрузить картинку'}<input type="file" accept="image/*" id="bc" hidden></label><div class="small" id="bcs" style="margin-top:6px">Лучше вертикальная, главное в верхней части.</div></div>
+      <div class="form-row"><label class="lbl">Название</label><input class="field sm" name="title" value="${esc(b.title)}" required></div>
+      <div class="form-row"><label class="lbl">Подпись под названием</label><input class="field sm" name="subtitle" value="${esc(b.subtitle || '')}"></div>
+      <div class="form-row"><label class="lbl">Описание на странице блока</label><textarea class="field" name="description">${esc(b.description || '')}</textarea></div>
+      <div class="form-row"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="published" ${b.published ? 'checked' : ''}><span class="p">Показывать ученицам</span></label></div>
+      <button class="btn">Сохранить блок</button></form>
+     ${b.id ? `<div class="sec"><span class="lbl">Уроки в блоке: ${b.lessons.length}</span><a class="link" href="#/admin/lesson/new?block=${b.id}" style="display:block;margin-top:8px">+ Добавить урок</a></div>
+      <button class="btn ghostb sec" id="bd">Удалить блок${b.lessons.length ? ' вместе с уроками' : ''}</button>` : ''}`, { narrow: true });
+    document.getElementById('bc').onchange = async e => {
+      const file = e.target.files[0]; if (!file) return; document.getElementById('bcs').textContent = 'Загружаю…';
+      try { const r = await upload(await compressImage(file), 'cover.jpg', true); st.cover = r.file_id; st.src = r.url || URL.createObjectURL(file); keep(); draw(); toast('Картинка загружена, сохраните блок'); } catch (er) { document.getElementById('bcs').textContent = er.message; }
+    };
+    const f = document.getElementById('bf');
+    const keep = () => { b.title = f.title.value; b.subtitle = f.subtitle.value; b.description = f.description.value; b.published = f.published.checked ? 1 : 0; };
+    f.onsubmit = async e => {
+      e.preventDefault(); keep();
+      try { const r = await api('/api/km/admin/block/save', { body: { id: b.id, title: b.title, subtitle: b.subtitle, description: b.description, cover: st.cover || '', order_num: b.order_num || 0, published: !!b.published } }); toast('Блок сохранён'); ATAB = 'content'; if (!b.id) go('#/admin'); else go('#/admin'); } catch (er) { toast(er.message); }
+    };
+    const bd = document.getElementById('bd'); if (bd) bd.onclick = async () => { if (!confirm(b.lessons.length ? 'Удалить блок и все его уроки? Это нельзя отменить.' : 'Удалить блок?')) return; await api('/api/km/admin/block/delete', { body: { id: b.id } }); ATAB = 'content'; go('#/admin'); };
+  };
+  draw();
 }
 async function viewAdminLesson(id, q) {
   await loadMe();
@@ -852,13 +959,15 @@ async function viewAdminLesson(id, q) {
     <div class="form-row"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="task_required" ${l.task_required ? 'checked' : ''}><span class="p">Задание обязательное</span></label>
      <label style="display:flex;gap:10px;align-items:center;margin-top:10px"><input type="checkbox" name="task_check" ${l.task_check ? 'checked' : ''}><span class="p">Проверяю сама (иначе засчитывается сразу после отправки)</span></label></div>
     <div class="form-row"><label class="lbl">Тренажёр для ошибки</label><select class="field sm" name="drill_tag"><option value="">Нет, обычный урок</option>${ME.tags.map(t => `<option ${l.drill_tag === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-    <div class="form-row"><label class="lbl">Конспект</label><textarea class="field" name="konspekt" style="min-height:220px">${esc(l.konspekt || '')}</textarea></div>
+    <div class="form-row"><label class="lbl">Конспект</label><div class="small" style="margin-bottom:8px">«## Заголовок» с новой строки, «• пункт» для списка, «> вывод» для главной мысли.</div><textarea class="field" name="konspekt" style="min-height:220px">${esc(l.konspekt || '')}</textarea>
+     <button type="button" class="link" id="kp" style="margin-top:8px">Как увидит ученица</button></div>
     <div class="form-row"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="published" ${l.published ? 'checked' : ''}><span class="p">Показывать ученицам</span></label></div>
     <button class="btn">Сохранить урок</button></form>
-   ${l.id ? `<div class="sec"><span class="lbl">Материалы</span>${l.materials.map(m => `<div class="card doc"><div class="ic" data-ext="${esc(((m.url || m.file_id || '').split('.').pop() || '').slice(0, 4).toUpperCase())}"></div><div class="grow" style="font:500 14px Manrope">${esc(m.caption)}</div><button class="link" data-dm="${m.id}">Удалить</button></div>`).join('')}
+   ${l.id ? `<div class="sec"><span class="lbl">Материалы</span><div class="small" style="margin-bottom:10px">Нажмите на название, чтобы изменить подпись. Стрелки меняют порядок.</div>${l.materials.map(m => `<div class="card doc"><div class="ic" data-ext="${esc(((m.url || m.file_id || '').split('.').pop() || '').slice(0, 4).toUpperCase())}"></div><button class="grow tt0" data-em="${m.id}">${esc(m.caption)}${m.note ? `<small>${esc(m.note)}</small>` : ''}</button>${arrows('material', m.id)}</div>`).join('')}
      <div class="card" style="padding:14px"><input class="field sm" id="mc" placeholder="Название материала"><input class="field sm" id="mu" placeholder="Ссылка (или выберите файл ниже)"><input type="file" id="mf"><button class="btn sm" id="ma" style="margin-top:10px">Добавить материал</button></div></div>
      <button class="btn ghostb sec" id="ld">Удалить урок</button>` : ''}`, { narrow: true });
   const f = document.getElementById('lf');
+  document.getElementById('kp').onclick = () => sheet(`<div class="lbl">Конспект</div><div class="caps" style="font-size:24px;margin:6px 0 14px">${esc(f.title.value)}</div><div class="kon">${konHtml(f.konspekt.value) || '<div class="small">Конспект пока пустой</div>'}</div>`);
   document.getElementById('vf').onchange = async e => {
     const file = e.target.files[0]; if (!file) return; const s = document.getElementById('vfs'); s.textContent = 'Загружаю… не закрывайте страницу';
     try { const r = await upload(file, file.name, true); f.video_file.value = r.file_id; s.textContent = 'Видео загружено, не забудьте сохранить урок'; } catch (er) { s.textContent = er.message; }
@@ -877,13 +986,24 @@ async function viewAdminLesson(id, q) {
       if (!fid && !url) return toast('Добавьте ссылку или файл');
       await api('/api/km/admin/material/save', { body: { lesson_id: l.id, caption: cap, url, file_id: fid, order_num: l.materials.length + 1 } }); toast('Материал добавлен'); viewAdminLesson(l.id, q);
     };
-    $app.querySelectorAll('[data-dm]').forEach(b => b.onclick = async () => { await api('/api/km/admin/material/delete', { body: { id: +b.dataset.dm } }); viewAdminLesson(l.id, q); });
+    $app.querySelectorAll('[data-em]').forEach(b => b.onclick = () => {
+      const m = l.materials.find(x => x.id === +b.dataset.em);
+      sheet(`<div class="caps" style="font-size:24px">Материал</div>
+       <div class="form-row"><label class="lbl">Название</label><input class="field sm" id="ec" value="${esc(m.caption)}"></div>
+       <div class="form-row"><label class="lbl">Пояснение (по желанию)</label><input class="field sm" id="en" value="${esc(m.note || '')}" placeholder="Например: распечатать и дать клиентке"></div>
+       <button class="btn" id="es">Сохранить</button><button class="btn ghostb" id="ex" style="margin-top:10px">Удалить материал</button>`, (el, close) => {
+        el.querySelector('#es').onclick = async () => { await api('/api/km/admin/material/save', { body: { ...m, caption: el.querySelector('#ec').value, note: el.querySelector('#en').value } }); close(); toast('Сохранено'); viewAdminLesson(l.id, q); };
+        el.querySelector('#ex').onclick = async () => { if (!confirm('Удалить материал?')) return; await api('/api/km/admin/material/delete', { body: { id: m.id } }); close(); viewAdminLesson(l.id, q); };
+      });
+    });
+    $app.querySelectorAll('[data-mv]').forEach(b => b.onclick = async () => { const [what, id, dir] = b.dataset.mv.split(':'); await api('/api/km/admin/move', { body: { what, id: +id, dir } }); viewAdminLesson(l.id, q); });
     document.getElementById('ld').onclick = async () => { if (!confirm('Удалить урок совсем?')) return; await api('/api/km/admin/lesson/delete', { body: { id: l.id } }); ATAB = 'content'; go('#/admin'); };
   }
 }
 
 /* ---------- router ---------- */
 async function route() {
+  document.querySelectorAll('.veil').forEach(v => v.remove());
   const [path, qs] = (location.hash.slice(1) || '/').split('?');
   const q = new URLSearchParams(qs || '');
   if (!localStorage.getItem(TK)) return viewLogin();
@@ -906,6 +1026,7 @@ async function route() {
     if ((x = m(/^\/admin\/work\/(\d+)$/))) return await viewAdminWork(x[1]);
     if ((x = m(/^\/admin\/student\/(new|\d+)$/))) return await viewAdminStudent(x[1]);
     if ((x = m(/^\/admin\/lesson\/(new|\d+)$/))) return await viewAdminLesson(x[1], q);
+    if ((x = m(/^\/admin\/block\/(new|\d+)$/))) return await viewAdminBlock(x[1]);
     go('#/');
   } catch (e) {
     if (e.message === 'auth') return;
