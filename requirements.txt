@@ -1,2 +1,3 @@
 # KEY MASTER notifications (web push encryption)
 cryptography>=41
+pypdf>=4

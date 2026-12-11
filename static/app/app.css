@@ -423,3 +423,16 @@ a.next{text-decoration:none}
 .sw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:11px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:transform .2s}
 .sw:checked{background:var(--bd)}.sw:checked::after{transform:translateX(18px)}
 .sw:disabled{opacity:.4}
+/* lesson video protection (Аня 2026-12-11) */
+.video .wm{position:absolute;z-index:3;pointer-events:none;user-select:none;font:500 12px/1 Manrope;letter-spacing:.06em;color:rgba(255,248,241,.34);text-shadow:0 1px 2px rgba(0,0,0,.25);white-space:nowrap;transition:opacity .9s}
+.video .wm.fade{opacity:0}
+.video .vblk{position:absolute;z-index:2;background:transparent}
+.video .vtop{left:0;right:0;top:0;height:62px}
+.video .vlogo{right:0;bottom:0;width:110px;height:48px}
+.video .vfs{position:absolute;z-index:4;top:10px;right:10px;width:38px;height:38px;border-radius:50%;border:0;background:rgba(26,4,7,.55);color:#FFF6EE;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(6px)}
+.video .vfs svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6}
+.video:fullscreen{border-radius:0;aspect-ratio:auto;width:100vw;height:100vh;background:#000}
+.video:fullscreen .wm{font-size:16px}
+.video.pfs{position:fixed;inset:0;z-index:300;margin:0!important;border-radius:0;aspect-ratio:auto;width:100vw;height:100dvh;background:#000}
+.video.pfs iframe,.video.pfs video,.video:fullscreen iframe,.video:fullscreen video{width:100%;height:100%}
+body.nofl{overflow:hidden}
