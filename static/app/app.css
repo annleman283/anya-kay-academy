@@ -311,8 +311,15 @@ details.hist[open] summary{margin-bottom:10px}
  .ni.on{background:#fff;color:var(--bd);border:1px solid rgba(78,12,24,.1);box-shadow:0 8px 20px rgba(78,12,24,.08)}
  .ni .badge{margin-left:auto}
  .tab{display:none}
- .main{margin-left:270px;max-width:1100px;padding:40px 56px 80px}
- .main.narrow{max-width:900px}
+ .main{margin-left:calc(270px + max(0px,(100vw - 270px - 1100px) / 2));max-width:1100px;padding:40px 56px 80px}
+ .main.narrow{max-width:900px;margin-left:calc(270px + max(0px,(100vw - 270px - 900px) / 2))}
+}
+@media (min-width:1500px){
+ .main{max-width:1280px;margin-left:calc(270px + max(0px,(100vw - 270px - 1280px) / 2))}
+ .main.narrow{max-width:960px;margin-left:calc(270px + max(0px,(100vw - 270px - 960px) / 2))}
+ .lesson-grid{grid-template-columns:1fr 400px}
+}
+@media (min-width:960px){
  .hello .scrp{font-size:44px}.hello .caps{font-size:64px}
  .hero{position:relative;z-index:1;max-width:600px;min-height:330px}
  .hero-port{position:absolute;right:56px;top:20px;width:380px;height:420px;z-index:0;pointer-events:none}
