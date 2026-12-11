@@ -767,6 +767,9 @@ def serve_doc(h, query):
     a = _doc_account((q.get('k') or [''])[0])
     if not a:
         h.send_response(302); h.send_header('Location', '/app/#/login'); h.end_headers(); return
+    dl = (q.get('dl') or [''])[0] == '1'
+    if dl and re.match(r'^/api/material/\d+/view$', u):
+        u = u[:-4] + 'download'
     fp = _doc_file(u)
     if not fp or not fp.exists() or fp.suffix.lower() != '.pdf' or not N:
         h.send_response(302); h.send_header('Location', u if (u.startswith('/') and not u.startswith('//') and '\\' not in u) else '/app/'); h.end_headers(); return
@@ -775,7 +778,7 @@ def serve_doc(h, query):
     except Exception:
         data = fp.read_bytes()
     h.send_response(200); h.send_header('Content-Type', 'application/pdf')
-    h.send_header('Content-Disposition', "inline; filename*=UTF-8''" + urllib.parse.quote(fp.name))
+    h.send_header('Content-Disposition', ('attachment' if dl else 'inline') + "; filename*=UTF-8''" + urllib.parse.quote(fp.name))
     h.send_header('Cache-Control', 'private,no-store'); h.send_header('Content-Length', str(len(data))); h.end_headers()
     h.wfile.write(data)
 

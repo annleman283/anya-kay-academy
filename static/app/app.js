@@ -26,6 +26,7 @@ const ICON = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   bell: '<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20h4"/>',
+  down: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   share: '<path d="M12 3v12M7.5 7.5L12 3l4.5 4.5M5 12v8h14v-8"/>',
   doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
@@ -484,7 +485,7 @@ function guardVideo() {
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) exit(); });
 }
 /* lesson PDFs open through the server, which stamps the student's e-mail on every page (Аня 2026-12-11) */
-const docHref = u => (u && u.startsWith('/') && ME && ME.doc_key) ? '/api/km/doc?u=' + encodeURIComponent(u) + '&k=' + encodeURIComponent(ME.doc_key) : u;
+const docHref = (u, dl) => (u && u.startsWith('/') && ME && ME.doc_key) ? '/api/km/doc?u=' + encodeURIComponent(u) + '&k=' + encodeURIComponent(ME.doc_key) + (dl ? '&dl=1' : '') : u;
 async function viewTheory(id) {
   await loadMe();
   let L; try { L = await api('/api/lesson/' + id); } catch (e) { toast(e.message); return go('#/'); }
@@ -495,7 +496,7 @@ async function viewTheory(id) {
    <div class="lesson-grid"><div><div class="video" style="margin-top:12px">${vid}</div>
     <div class="lbl" style="margin-top:20px">Теория · урок ${L.display_num}</div><div class="caps" style="font-size:32px;margin-top:10px">${esc(theoryTitle(L))}</div>
     ${L.description ? `<div class="kon" style="font-size:15px">${esc(L.description)}</div>` : ''}</div>
-    <div>${L.materials && L.materials.length ? `<div class="sec"><span class="lbl">Материалы</span>${L.materials.map(m => `<a class="card doc" href="${esc(docHref(m.view_url))}" target="_blank" rel="noopener"><div class="ic" data-ext="${esc((m.file_type || 'doc').slice(0, 4).toUpperCase())}"></div><div class="grow" style="font:500 14.5px Manrope">${esc(m.caption || 'Материал')}</div></a>`).join('')}</div>` : ''}
+    <div>${L.materials && L.materials.length ? `<div class="sec"><span class="lbl">Материалы</span>${L.materials.map(m => `<div class="card doc"><a class="ic" href="${esc(docHref(m.view_url))}" target="_blank" rel="noopener" data-ext="${esc((m.file_type || 'doc').slice(0, 4).toUpperCase())}"></a><a class="grow" href="${esc(docHref(m.view_url))}" target="_blank" rel="noopener" style="font:500 14.5px Manrope">${esc(m.caption || 'Материал')}<small style="display:block;font:400 12px Manrope;color:var(--mut,#8a7a78);margin-top:3px">Открыть</small></a><a class="dlb" href="${esc(docHref(m.view_url, 1))}" aria-label="Скачать" title="Скачать">${svg('down')}</a></div>`).join('')}</div>` : ''}
     <div class="sec acc task"><div class="lbl">${L.questions.length ? 'Тест' : 'Урок'}</div><div class="p" style="margin:10px 0 16px;color:#FFF6EE">${L.questions.length ? L.questions.length + ' ' + plural(L.questions.length, 'вопрос', 'вопроса', 'вопросов') + '. Чтобы открылся следующий урок, ответьте на все правильно.' : 'Посмотрите видео и переходите дальше.'}</div>
      <button class="btn iv" id="qs">${L.questions.length ? 'Начать тест' : 'Урок пройден'}</button></div></div></div>`);
   document.getElementById('qs').onclick = async () => {
