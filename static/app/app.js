@@ -559,6 +559,7 @@ async function viewTasks() {
   const pct = R.total ? Math.round(R.done / R.total * 100) : 0;
   const ended = R.days_left != null && R.days_left < 0;
   const nx = nextReq(R);
+  const locked = R.sections.flatMap(x => x.items).filter(x => x.status === 'locked').length;
   let n = 0;
   shell('#/tasks', `${topbar()}<div class="hello"><div class="scrp">Мои</div><div class="caps">Домашки</div></div>
    <div class="card cert ${R.complete ? 'ok' : ''}" style="margin-top:14px"><div class="top"><div><div class="lbl">${R.complete ? 'Сертификат KEY MASTER' : 'Домашние задания'}</div>
@@ -567,8 +568,9 @@ async function viewTasks() {
      <div class="small" style="margin-top:10px">${R.complete ? 'Всё принято' + (R.certificate_at ? ' ' + fdate(R.certificate_at) : '') + '. Аня пришлёт сертификат.' : ended ? 'Срок закончился ' + fdate(R.end_date) + '. Присылайте, Аня посмотрит, когда будет время.' : 'Для сертификата сдайте все домашки' + (R.end_date ? ' до ' + fdate(R.end_date) : '')}</div></div>
    ${nx ? `<a class="acc next" href="${hwHref(nx)}"><div class="lbl">${nx.status === 'redo' ? 'Аня вернула на доработку' : 'Следующая домашка'}</div><div class="caps">${esc(nx.title)}</div>
      <span class="btn iv">${nx.status === 'redo' ? 'Открыть комментарий' : 'Сдать'}</span></a>` : ''}
-   ${R.sections.map(sec => `<div class="sec"><div class="sech"><span class="lbl">${esc(sec.title)}</span><span class="lbl">${sec.items.filter(x => x.status === 'done').length} / ${sec.items.length}</span></div>
-     ${sec.items.map(it => reqRow(it, ++n)).join('')}</div>`).join('')}`);
+   ${R.sections.filter(sec => sec.items.some(it => it.status !== 'locked')).map(sec => `<div class="sec"><div class="sech"><span class="lbl">${esc(sec.title)}</span><span class="lbl">${sec.items.filter(x => x.status === 'done').length} / ${sec.items.length}</span></div>
+     ${sec.items.filter(it => it.status !== 'locked').map(it => reqRow(it, ++n)).join('')}</div>`).join('')}
+   ${locked ? `<div class="card" style="padding:16px 18px;margin-top:6px"><div class="p">Ещё ${locked} ${plural(locked, 'домашка откроется', 'домашки откроются', 'домашек откроются')} вместе со следующими уроками.</div></div>` : ''}`);
   $app.querySelectorAll('[data-lockmsg]').forEach(a => a.onclick = e => { e.preventDefault(); toast(a.dataset.lockmsg); });
 }
 async function viewReport(q) {
@@ -590,9 +592,8 @@ async function viewReport(q) {
        <label class="mnq"><input type="checkbox" id="mq" ${st.mannequin ? 'checked' : ''}><span>На манекене<small>Если моделей нет, работа на манекене тоже засчитывается</small></span></label></div>` : ''}
      <div class="sec"><span class="lbl">Фото, видео, голосовое</span>${attachHtml(st, 'ra')}
       <details class="small" style="margin-top:10px"><summary style="cursor:pointer;color:var(--bd)">Как снять работу, чтобы Аня всё увидела</summary>
-       <div style="margin-top:8px;line-height:1.6">Дневной свет, без фильтров. Три фото: каждый глаз прямо крупно, оба глаза сверху (клиентка смотрит вниз), сбоку для изгиба.${kind === 'wear' ? ' Для носки: фото на коррекции, до расчёсывания и после.' : ''}</div></details></div>
-     ${kind === 'work' ? `<div class="sec"><span class="lbl">Ошибки, которые вижу сама · по желанию</span><div class="tags">${ME.tags.map(t => `<button class="tg ${st.tags.includes(t) ? 'on' : ''}" data-tag="${t}">${t}</button>`).join('')}</div></div>` : ''}
-     <div class="sec"><span class="lbl">${kind === 'task' ? 'Комментарий' : kind === 'wear' ? 'Сколько носятся и что заметили' : kind === 'client' ? 'Какая процедура и как всё прошло' : kind === 'final' ? 'Время, что получилось и сравнение с целью' : 'Опишите работу и сколько ушло времени'}</span><textarea class="field" id="nt" placeholder="${kind === 'work' ? 'Например: 2D, 3:20. Во внутреннем уголке отступ получился больше, чем нужно' : ''}"></textarea></div>
+       <div style="margin-top:8px;line-height:1.6">Хорошее освещение, без фильтров. Каждый глаз крупно. Всё лицо целиком. Оба глаза сверху: клиентка смотрит вниз, чтобы было видно со стороны мастера.${kind === 'wear' ? ' Для носки: фото на коррекции, до расчёсывания и после.' : ''}</div></details></div>
+     <div class="sec"><span class="lbl">${kind === 'task' ? 'Комментарий' : kind === 'wear' ? 'Сколько носятся и что заметили' : kind === 'client' ? 'Какая процедура и как всё прошло' : kind === 'final' ? 'Ваш прогресс: что изменилось' : 'Опишите работу: сколько ушло времени и какие ошибки, по-вашему, здесь есть'}</span><textarea class="field" id="nt" placeholder="${kind === 'work' ? 'Например: 2D, 3:20. Во внутреннем уголке большой отступ, на левом глазу ушло направление' : kind === 'final' ? 'Например: первая работа 4 часа, сейчас 2:50. Направление ровное, склеек нет, отступ одинаковый' : ''}"></textarea></div>
      <button class="btn" id="send" style="margin-top:6px">Отправить Ане</button>
      <div class="small" style="text-align:center;margin-top:12px">Аня проверяет домашки по вторникам и пятницам</div></div>`, { narrow: true });
     bindAttach(st, 'ra', draw);
@@ -600,12 +601,11 @@ async function viewReport(q) {
     const nt = document.getElementById('nt'); nt.value = st.note || ''; nt.oninput = () => st.note = nt.value;
     $app.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { kind = b.dataset.kind; draw(); });
     $app.querySelectorAll('[data-eff]').forEach(b => b.onclick = () => { st.effect = st.effect === b.dataset.eff ? '' : b.dataset.eff; draw(); });
-    $app.querySelectorAll('[data-tag]').forEach(b => b.onclick = () => { const t = b.dataset.tag; st.tags = st.tags.includes(t) ? st.tags.filter(x => x !== t) : st.tags.concat(t); draw(); });
     document.getElementById('send').onclick = async e => {
       if (!filesReady(st)) return toast('Подождите, файлы ещё загружаются');
       if (!st.files.length) return toast('Добавьте фото или видео работы');
       if (kind === 'work' && !st.effect) return toast('Выберите, какой объём сдаёте');
-      if (kind === 'work' && !(st.note || '').trim()) return toast('Опишите работу и напишите, сколько ушло времени');
+      if (kind === 'work' && !(st.note || '').trim()) return toast('Опишите работу: время и ошибки, которые видите');
       const btn = e.target; btn.disabled = true;
       try {
         const r = await api('/api/km/submit', { body: { kind, lesson_id: L ? L.id : null, effect: kind === 'work' ? st.effect : '', volume: st.effect, mannequin: st.mannequin, photos: st.files.map(p => p.fid).filter(Boolean), self_tags: st.tags, self_note: st.note || '' } });

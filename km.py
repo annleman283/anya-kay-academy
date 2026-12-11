@@ -30,7 +30,7 @@ EFFECTS = {'basic': EFFECTS_BASIC, 'vip': EFFECTS_BASIC + ['4D', '5D']}
 COURSE_LABEL = {'basic': 'BASIC · 3 дня практики', 'vip': 'VIP · 6 дней практики'}
 SPEED = [('speed_classic', 'Классика за 3:00', ['Классика'], 180), ('speed_volume', 'Объём 2D или 3D за 3:30', ['2D', '3D'], 210)]
 WEEK_WORKS = 2
-FINAL_TASK = 'Итоговая работа с временем, коллаж «было и стало» и сравнение со своей целью из первого дня.'
+FINAL_TASK = 'Одна работа, которой вы гордитесь: фото и время. Сравните её с первой работой после практики и перечислите, что конкретно изменилось: время, направление, отступ, склейки, аккуратность.'
 EMAIL_UID_BASE = 9_000_000_000_000  # synthetic academy user ids for students without Telegram
 
 mimetypes.add_type('application/manifest+json', '.webmanifest')
