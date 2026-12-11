@@ -489,6 +489,26 @@ def me(a):
     return out
 
 
+def _lock_bonus(mats, states):
+    """Аня 2026-12-11: a bonus file opens together with the lesson it belongs to.
+    A file that is also attached to a normal lesson stays locked (no link) until that lesson opens."""
+    nb = [x['id'] for x in rows("SELECT id FROM km_blocks WHERE published=1 AND kind NOT IN ('bonus','drills') ORDER BY order_num")]
+    for m in mats:
+        key = m.get('url') or m.get('file_id') or ''
+        if not key:
+            continue
+        hosts = rows('''SELECT l.id,l.title,b.id bid,b.title btitle FROM km_materials m JOIN km_lessons l ON l.id=m.lesson_id
+                        JOIN km_blocks b ON b.id=l.block_id WHERE (m.url=? OR m.file_id=?) AND l.published=1 AND b.published=1
+                        AND b.kind NOT IN ('bonus','drills') ORDER BY b.order_num,l.order_num''', (key, key))
+        if not hosts or any(states.get(h['id'], ('locked',))[0] != 'locked' for h in hosts):
+            continue
+        h = hosts[0]
+        n = nb.index(h['bid']) + 1 if h['bid'] in nb else ''
+        m['href'] = ''
+        m['locked'] = True
+        m['lock_note'] = f"Откроется вместе с уроком «{h['title']}», блок {n} «{h['btitle']}»"
+
+
 def lesson_detail(a, lid):
     l = row('SELECT * FROM km_lessons WHERE id=? AND published=1', (lid,))
     if not l:
@@ -503,6 +523,8 @@ def lesson_detail(a, lid):
     for m in l['materials']:
         fid = m.get('file_id') or ''
         m['href'] = m.get('url') or ((MEDIA + urllib.parse.quote(Path(fid[8:]).name)) if fid.startswith('runtime:') else '')
+    if not is_admin(a) and row("SELECT kind FROM km_blocks WHERE id=?", (l['block_id'],))['kind'] == 'bonus':
+        _lock_bonus(l['materials'], states)
     vf = l.get('video_file') or ''
     l['video_src'] = (MEDIA + urllib.parse.quote(Path(vf[8:]).name)) if vf.startswith('runtime:') else ''
     m = re.search(r'(?:youtu\.be/|v=|embed/|shorts/)([A-Za-z0-9_-]{6,})', l.get('video_url') or '')

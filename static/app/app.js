@@ -357,7 +357,7 @@ async function viewBlock(id) {
   if (b.kind === 'bonus') {
     const ls = await Promise.all(b.lessons.map(l => api('/api/km/lesson/' + l.id).catch(() => null)));
     const ext = u => ((u || '').split('?')[0].split('.').pop() || 'file').slice(0, 4).toUpperCase();
-    files = ls.filter(Boolean).map(L => `<div class="sec">${ls.length > 1 ? `<span class="lbl">${esc(L.title)}</span>` : ''}${L.materials.map(m => docCard(m.href, m.caption, m.note, ext(m.href), false)).join('')}</div>`).join('');
+    files = ls.filter(Boolean).map(L => `<div class="sec">${ls.length > 1 ? `<span class="lbl">${esc(L.title)}</span>` : ''}${L.materials.map(m => m.locked ? `<div class="card doc dim"><div class="ic" data-ext="${esc(ext(m.url || ''))}"></div><div class="grow"><div style="font:500 14.5px Manrope">${esc(m.caption)}</div><div class="small" style="font-size:11.5px">${esc(m.lock_note)}</div></div><div class="st lock">${svg('lock')}</div></div>` : docCard(m.href, m.caption, m.note, ext(m.href), false)).join('')}</div>`).join('');
   }
   shell('#/lessons', `${topbar('#/lessons')}
    <div class="bcov"><img src="${esc(cov(b))}" alt=""><div class="t"><div class="lbl">${b.kind === 'bonus' ? 'Бонусы' : 'Блок ' + String(b.order_num).padStart(2, '0')}</div><div class="caps">${esc(b.title)}</div>${b.subtitle && b.kind !== 'drills' ? `<div class="small">${esc(b.subtitle)}</div>` : ''}</div></div>

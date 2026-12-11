@@ -446,3 +446,4 @@ body.nofl{overflow:hidden}
 .xrow{padding:10px 16px 10px 10px}
 .xrow .xph{width:58px;height:58px;border-radius:14px;object-fit:cover;flex:none}
 .cv .n .lbl:first-child{font-size:9.5px;letter-spacing:.3em}
+.card.doc.dim{opacity:.72}.card.doc.dim .ic{filter:grayscale(.6)}
