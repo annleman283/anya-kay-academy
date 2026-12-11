@@ -438,3 +438,7 @@ a.next{text-decoration:none}
 body.nofl{overflow:hidden}
 .card.doc .dlb{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(78,12,24,.07);color:var(--bd)}
 .card.doc .dlb svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6}
+.card.doc{align-items:center}
+.card.doc a.grow{display:block;color:inherit}
+.card.doc .dlb{border:0;cursor:pointer}
+.card.doc .dlb.busy{opacity:.45}
