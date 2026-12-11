@@ -458,3 +458,8 @@ button.card.langc{width:100%;text-align:left;font:inherit;color:inherit;border:0
 .docbar .dlb{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(78,12,24,.07);color:var(--bd);border:0;cursor:pointer}
 .docbar .dlb svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6}
 .docbar .dlb.busy{opacity:.45}
+details.kond>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:16px 18px}
+details.kond>summary::-webkit-details-marker{display:none}
+details.kond>summary .chev{font-size:24px;color:var(--bd);line-height:1;transition:transform .25s}
+details.kond[open]>summary .chev{transform:rotate(90deg)}
+details.kond .kon{margin-top:14px}
