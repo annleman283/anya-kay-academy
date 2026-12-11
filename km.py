@@ -151,7 +151,30 @@ CREATE TABLE IF NOT EXISTS km_drill_unlocks(account_id INTEGER NOT NULL,lesson_i
                 c.execute(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}')
         if not c.execute('SELECT COUNT(*) n FROM km_blocks').fetchone()['n']:
             seed(c)
+        if not c.execute("SELECT 1 FROM km_kv WHERE k='mig_20261211_blocks'").fetchone():
+            _mig_blocks_20261211(c)
+            c.execute("INSERT OR REPLACE INTO km_kv(k,v) VALUES('mig_20261211_blocks','1')")
     _start_daily()
+
+
+def _mig_blocks_20261211(c):
+    """Аня 2026-12-11: hide «Страх начать», move «Цена на старте» into Старт,
+    blocks in order Мышление, Старт, Сервис, Скорость, Профиль, …, Документы и налоги; Бонусы and Тренажёры go last."""
+    c.execute("UPDATE km_lessons SET published=0 WHERE title='Страх начать'")
+    st = c.execute("SELECT id FROM km_blocks WHERE title='Старт'").fetchone()
+    if st:
+        n = c.execute('SELECT COALESCE(MAX(order_num),0)+1 n FROM km_lessons WHERE block_id=?', (st['id'],)).fetchone()['n']
+        c.execute("UPDATE km_lessons SET block_id=?,order_num=? WHERE title='Цена на старте' AND block_id<>?", (st['id'], n, st['id']))
+    want = ['Мышление', 'Старт', 'Сервис', 'Скорость', 'Профиль']
+    bl = c.execute('SELECT id,title,kind,order_num FROM km_blocks ORDER BY order_num,id').fetchall()
+    first = [b for t in want for b in bl if b['title'] == t and b['kind'] not in ('bonus', 'drills')]
+    docs = [b for b in bl if b['title'] == 'Документы и налоги']
+    tail = [b for b in bl if b['kind'] == 'bonus'] + [b for b in bl if b['kind'] == 'drills']
+    mid = [b for b in bl if b not in first and b not in docs and b not in tail]
+    final = [b for b in mid if 'конце' in (b['title'] or '').lower()]
+    mid = [b for b in mid if b not in final]
+    for i, b in enumerate(first + mid + docs + final + tail, 1):
+        c.execute('UPDATE km_blocks SET order_num=? WHERE id=?', (i, b['id']))
 
 
 # ---------------------------------------------------------------- seed content
