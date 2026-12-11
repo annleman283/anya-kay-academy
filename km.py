@@ -154,7 +154,14 @@ CREATE TABLE IF NOT EXISTS km_drill_unlocks(account_id INTEGER NOT NULL,lesson_i
         if not c.execute("SELECT 1 FROM km_kv WHERE k='mig_20261211_blocks'").fetchone():
             _mig_blocks_20261211(c)
             c.execute("INSERT OR REPLACE INTO km_kv(k,v) VALUES('mig_20261211_blocks','1')")
+        if not c.execute("SELECT 1 FROM km_kv WHERE k='mig_20261211_videos'").fetchone():
+            for t, u in LESSON_VIDEOS_20261211:   # Аня sent the finished lesson videos 2026-12-11
+                c.execute('UPDATE km_lessons SET video_url=? WHERE title=?', (u, t))
+            c.execute("INSERT OR REPLACE INTO km_kv(k,v) VALUES('mig_20261211_videos','1')")
     _start_daily()
+
+
+LESSON_VIDEOS_20261211 = [('Почему дома получается хуже', 'https://youtu.be/aTQ9IJJyVSE'), ('Как не бросить', 'https://youtu.be/J3uXa0JLM2w'), ('Цели и время', 'https://youtu.be/7DpQn1T6zu8'), ('Где практиковаться', 'https://youtu.be/v6NT-vjNXoY'), ('Модели', 'https://youtu.be/LLDl6nJAVEg'), ('Консультация', 'https://youtu.be/Vv9q8_AyZ-o'), ('Сложные клиентки', 'https://youtu.be/2ZCVTVU2imY'), ('Коррекция', 'https://youtu.be/-icby27CcYs')]
 
 
 def _mig_blocks_20261211(c):

@@ -18,7 +18,8 @@
        "url": "/app/files/algoritm-procedury.pdf",
        "note": "Положите рядом на столе"
       }
-     ]
+     ],
+     "video_url": "https://youtu.be/aTQ9IJJyVSE"
     },
     {
      "title": "Цели и время",
@@ -26,7 +27,8 @@
      "duration": 10,
      "day": 1,
      "reading": "Урок 4 - текст для чтения.txt",
-     "task": "Посчитайте свою цель и впишите рабочие окна в календарь. Пришлите скрин."
+     "task": "Посчитайте свою цель и впишите рабочие окна в календарь. Пришлите скрин.",
+     "video_url": "https://youtu.be/7DpQn1T6zu8"
     },
     {
      "title": "Как не бросить",
@@ -34,7 +36,8 @@
      "duration": 10,
      "day": 1,
      "reading": "Урок 3 - текст для чтения.txt",
-     "task": "Составьте план на следующий месяц: сколько моделей и клиенток."
+     "task": "Составьте план на следующий месяц: сколько моделей и клиенток.",
+     "video_url": "https://youtu.be/J3uXa0JLM2w"
     }
    ]
   },
@@ -49,7 +52,8 @@
      "duration": 10,
      "day": 1,
      "reading": "Старт 1 - текст для чтения.txt",
-     "task": "Напишите, где будете работать этот месяц, и пришлите фото места."
+     "task": "Напишите, где будете работать этот месяц, и пришлите фото места.",
+     "video_url": "https://youtu.be/v6NT-vjNXoY"
     },
     {
      "title": "Модели",
@@ -63,7 +67,8 @@
        "caption": "Модели: план практики",
        "url": "/app/files/modeli-plan-praktiki.pdf"
       }
-     ]
+     ],
+     "video_url": "https://youtu.be/LLDl6nJAVEg"
     },
     {
      "title": "Цена на старте",
@@ -115,7 +120,8 @@
        "caption": "Zalecenia pielęgnacyjne (PL)",
        "url": "/app/files/zalecenia-pl.pdf"
       }
-     ]
+     ],
+     "video_url": "https://youtu.be/Vv9q8_AyZ-o"
     },
     {
      "title": "Сложные клиентки",
@@ -123,7 +129,8 @@
      "duration": 11,
      "day": 15,
      "reading": "Сервис 2 - текст для чтения.txt",
-     "task": "Ответьте, что скажете в 3 ситуациях из урока."
+     "task": "Ответьте, что скажете в 3 ситуациях из урока.",
+     "video_url": "https://youtu.be/2ZCVTVU2imY"
     },
     {
      "title": "Коррекция",
@@ -131,7 +138,8 @@
      "duration": 8,
      "day": 15,
      "reading": "Сервис 3 - текст для чтения.txt",
-     "task": "Напишите моделям про коррекцию и пришлите скрин."
+     "task": "Напишите моделям про коррекцию и пришлите скрин.",
+     "video_url": "https://youtu.be/-icby27CcYs"
     },
     {
      "title": "Рассылки",
