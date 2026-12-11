@@ -436,3 +436,5 @@ a.next{text-decoration:none}
 .video.pfs{position:fixed;inset:0;z-index:300;margin:0!important;border-radius:0;aspect-ratio:auto;width:100vw;height:100dvh;background:#000}
 .video.pfs iframe,.video.pfs video,.video:fullscreen iframe,.video:fullscreen video{width:100%;height:100%}
 body.nofl{overflow:hidden}
+.card.doc .dlb{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(78,12,24,.07);color:var(--bd)}
+.card.doc .dlb svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6}
