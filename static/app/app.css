@@ -449,3 +449,12 @@ body.nofl{overflow:hidden}
 .card.doc.dim{opacity:.72}.card.doc.dim .ic{filter:grayscale(.6)}
 .card.calcc{display:flex;align-items:center;gap:12px;padding:18px;text-decoration:none;color:inherit}
 .card.calcc .chev{font-size:26px;color:var(--bd);line-height:1}
+.docbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 0 10px;background:var(--bg)}
+.docbar .dt{flex:1;min-width:0;font:500 15px Manrope;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdfpages{display:flex;flex-direction:column;gap:10px;padding-bottom:30px}
+.pdfpages canvas{display:block;background:#fff;border-radius:6px;box-shadow:0 4px 16px rgba(42,10,16,.10)}
+button.card.langc{width:100%;text-align:left;font:inherit;color:inherit;border:0;cursor:pointer;display:flex;align-items:center;gap:12px}
+.card.langc .chev{font-size:24px;color:var(--bd);line-height:1}
+.docbar .dlb{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(78,12,24,.07);color:var(--bd);border:0;cursor:pointer}
+.docbar .dlb svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6}
+.docbar .dlb.busy{opacity:.45}

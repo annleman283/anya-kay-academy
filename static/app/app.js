@@ -357,7 +357,7 @@ async function viewBlock(id) {
   if (b.kind === 'bonus') {
     const ls = await Promise.all(b.lessons.map(l => api('/api/km/lesson/' + l.id).catch(() => null)));
     const ext = u => ((u || '').split('?')[0].split('.').pop() || 'file').slice(0, 4).toUpperCase();
-    files = ls.filter(Boolean).map(L => `<div class="sec">${ls.length > 1 ? `<span class="lbl">${esc(L.title)}</span>` : ''}${L.materials.map(m => m.locked ? `<div class="card doc dim"><div class="ic" data-ext="${esc(ext(m.url || ''))}"></div><div class="grow"><div style="font:500 14.5px Manrope">${esc(m.caption)}</div><div class="small" style="font-size:11.5px">${esc(m.lock_note)}</div></div><div class="st lock">${svg('lock')}</div></div>` : docCard(m.href, m.caption, m.note, ext(m.href), false)).join('')}</div>`).join('');
+    files = ls.filter(Boolean).map(L => `<div class="sec">${ls.length > 1 ? `<span class="lbl">${esc(L.title)}</span>` : ''}${matsHtml(L.materials, m => m.locked ? `<div class="card doc dim"><div class="ic" data-ext="${esc(ext(m.url || ''))}"></div><div class="grow"><div style="font:500 14.5px Manrope">${esc(m.caption)}</div><div class="small" style="font-size:11.5px">${esc(m.lock_note)}</div></div><div class="st lock">${svg('lock')}</div></div>` : docCard(m.href, m.caption, m.note, ext(m.href), false))}</div>`).join('');
   }
   shell('#/lessons', `${topbar('#/lessons')}
    <div class="bcov"><img src="${esc(cov(b))}" alt=""><div class="t"><div class="lbl">${b.kind === 'bonus' ? 'Бонусы' : 'Блок ' + String(b.order_num).padStart(2, '0')}</div><div class="caps">${esc(b.title)}</div>${b.subtitle && b.kind !== 'drills' ? `<div class="small">${esc(b.subtitle)}</div>` : ''}</div></div>
@@ -402,7 +402,7 @@ async function viewLesson(id, q) {
       <div class="lbl" style="margin-top:20px">${esc(L.block.title)} · урок ${ROMAN[L.order_num] || L.order_num}</div><div class="caps" style="font-size:32px;margin-top:10px">${esc(L.title)}</div>
       ${L.task ? hwCard(L, st, hwId) : ''}
       ${/цена на старте/i.test(L.title) ? `<div class="sec">${CALC_CARD()}</div>` : ''}
-      ${L.materials.length ? `<div class="sec"><span class="lbl">Материалы к уроку</span>${L.materials.map(m => docCard(m.href, m.caption, m.note, ext(m.href), true)).join('')}</div>` : ''}
+      ${L.materials.length ? `<div class="sec"><span class="lbl">Материалы к уроку</span>${matsHtml(L.materials, m => docCard(m.href, m.caption, m.note, ext(m.href), true))}</div>` : ''}
       ${L.konspekt ? `<div class="sec"><span class="lbl">Конспект</span><div class="kon">${konHtml(L.konspekt)}</div></div>` : ''}
       ${nextLessonBtn(L)}</div>
       <div class="hide-m"><span class="lbl" style="display:block;margin-bottom:12px">${esc(L.block.title)}</span>
@@ -476,12 +476,85 @@ function guardVideo() {
 }
 /* material card: tap = open, round button = save to the phone.
    Аня 2026-12-11: in the home-screen app iPhone opens a PDF with no toolbar, so saving goes through the share sheet («Сохранить в Файлы»). */
-function docCard(url, caption, note, ext, stamp) {
+function docCard(url, caption, note, ext, stamp, full) {
   const open = stamp ? docHref(url) : url;
-  const fn = (String(caption || 'material').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'material') + (/^[A-Z0-9]{2,4}$/.test(ext || '') ? '.' + ext.toLowerCase() : '');
-  return `<div class="card doc"><a class="ic" href="${esc(open)}" target="_blank" rel="noopener" data-ext="${esc(ext)}"></a>
-   <a class="grow" href="${esc(open)}" target="_blank" rel="noopener"><div style="font:500 14.5px Manrope">${esc(caption)}</div>${note ? `<div class="small">${esc(note)}</div>` : ''}</a>
+  const fn = docName(full || caption, ext);
+  const href = isPdf(open, ext) ? viewerHref(open, full || caption, stamp ? docHref(url, 1) : url, fn) : open;
+  const tgt = href === open ? ' target="_blank" rel="noopener"' : '';
+  return `<div class="card doc"><a class="ic" href="${esc(href)}"${tgt} data-ext="${esc(ext)}"></a>
+   <a class="grow" href="${esc(href)}"${tgt}><div style="font:500 14.5px Manrope">${esc(caption)}</div>${note ? `<div class="small">${esc(note)}</div>` : ''}</a>
    <button class="dlb" type="button" data-dl="${esc(stamp ? docHref(url, 1) : url)}" data-fn="${esc(fn)}" aria-label="Скачать">${svg('down')}</button></div>`;
+}
+const docName = (caption, ext) => (String(caption || 'material').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'material') + (/^[A-Z0-9]{2,4}$/.test(ext || '') ? '.' + ext.toLowerCase() : '');
+const isPdf = (u, ext) => /\.pdf(\?|$)/i.test(u || '') || ext === 'PDF';
+const viewerHref = (u, t, dl, fn) => '#/doc?' + new URLSearchParams({ u, t: t || 'Документ', dl: dl || u, fn: fn || '' }).toString();
+/* Аня 2026-12-12: one card per document that exists in several languages; tap → choose the language */
+const LANG_RE = /\s*(?:·\s*(русский|українська|polski)|\((RU|UA|PL)\))\s*$/i;
+const LANG_NAME = { 'русский': 'Русский', ru: 'Русский', 'українська': 'Українська', ua: 'Українська', polski: 'Polski', pl: 'Polski' };
+const LANG_BASE = { 'анкета': 'Анкета клиентки', 'ankieta': 'Анкета клиентки', 'памятка': 'Памятка по уходу', "пам'ятка": 'Памятка по уходу', 'zalecenia': 'Памятка по уходу' };
+function matsHtml(mats, single) {
+  const out = []; let grp = null;
+  const flush = () => { if (!grp) return; out.push(grp.items.length > 1 ? langCard(grp) : single(grp.items[0].m)); grp = null; };
+  mats.forEach(m => {
+    const lm = (m.caption || '').match(LANG_RE);
+    if (!lm) { flush(); out.push(single(m)); return; }
+    const lang = LANG_NAME[(lm[1] || lm[2]).toLowerCase()];
+    const base = m.caption.replace(LANG_RE, '').trim();
+    const key = LANG_BASE[base.split(/\s+/)[0].toLowerCase()] || base;
+    if (grp && (grp.key !== key || grp.items.some(i => i.lang === lang))) flush();
+    if (!grp) grp = { key, title: lang === 'Русский' ? base : key, items: [] };
+    if (lang === 'Русский') grp.title = base;
+    grp.items.push({ lang, m });
+  });
+  flush();
+  return out.join('');
+}
+let LANG_GROUPS = [];
+function langCard(g) {
+  const locked = g.items.find(i => i.m.locked);
+  if (locked) return `<div class="card doc dim"><div class="ic" data-ext="PDF"></div><div class="grow"><div style="font:500 14.5px Manrope">${esc(g.title)}</div><div class="small" style="font-size:11.5px">${esc(locked.m.lock_note || '')}</div></div><div class="st lock">${svg('lock')}</div></div>`;
+  const id = LANG_GROUPS.push(g) - 1;
+  return `<button type="button" class="card doc langc" data-lg="${id}"><div class="ic" data-ext="PDF"></div><div class="grow"><div style="font:500 14.5px Manrope">${esc(g.title)}</div><div class="small">${g.items.map(i => esc(i.lang)).join(' · ')}</div></div><span class="chev">›</span></button>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-lg]'); if (!b) return;
+  const g = LANG_GROUPS[+b.dataset.lg]; if (!g) return;
+  const ext = u => ((u || '').split('?')[0].split('.').pop() || 'file').slice(0, 4).toUpperCase();
+  sheet(`<div class="lbl">Выберите язык</div><div class="caps" style="font-size:24px;margin:8px 0 16px">${esc(g.title)}</div>
+    ${g.items.map(i => docCard(i.m.href, i.lang, '', ext(i.m.href), false, i.m.caption)).join('')}
+    <button class="btn ghostb" data-close style="margin-top:14px">Закрыть</button>`, (el, close) => el.querySelectorAll('a').forEach(a => a.addEventListener('click', close)));
+});
+/* in-app PDF viewer: inside the installed app a PDF link opened full-screen with no way back (Аня 2026-12-12) */
+let PDFJS = null;
+async function viewDoc(q) {
+  if (!ME) await loadMe();
+  const u = q.get('u') || '', t = q.get('t') || 'Документ';
+  if (!/^\/(?!\/)/.test(u)) return go('#/');
+  const back = () => { if (history.length > 1) history.back(); else go('#/'); };
+  shell('', `<div class="docbar"><button type="button" class="back" id="dback" aria-label="Назад">${svg('back')}</button><div class="dt">${esc(t)}</div>
+    <button class="dlb" type="button" data-dl="${esc(q.get('dl') || u)}" data-fn="${esc(q.get('fn') || t + '.pdf')}" aria-label="Скачать">${svg('down')}</button></div>
+    <div id="pages" class="pdfpages"><div class="spin"></div></div>`, { noTab: true });
+  document.getElementById('dback').onclick = back;
+  const box = document.getElementById('pages');
+  try {
+    if (!PDFJS) { PDFJS = await import('/app/pdfjs/pdf.min.js'); PDFJS.GlobalWorkerOptions.workerSrc = '/app/pdfjs/pdf.worker.min.js'; }
+    const r = await fetch(u, { credentials: 'same-origin' }); if (!r.ok) throw new Error('Файл не открылся');
+    const pdf = await PDFJS.getDocument({ data: new Uint8Array(await r.arrayBuffer()) }).promise;
+    if (!document.body.contains(box)) return;
+    box.innerHTML = '';
+    const W = box.clientWidth || 360, dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const page = await pdf.getPage(n);
+      const vp0 = page.getViewport({ scale: 1 }), sc = W / vp0.width, vp = page.getViewport({ scale: sc * dpr });
+      const c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+      c.style.width = '100%'; c.style.aspectRatio = vp.width + ' / ' + vp.height;
+      box.appendChild(c);
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      if (!document.body.contains(box)) return;
+    }
+  } catch (er) {
+    box.innerHTML = `<div class="card" style="padding:18px"><div class="p">${esc(er.message || 'Не получилось открыть файл')}</div><a class="btn sm" style="margin-top:12px" href="${esc(u)}" target="_blank" rel="noopener">Открыть отдельно</a></div>`;
+  }
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-dl]'); if (!b) return;
@@ -1125,7 +1198,7 @@ async function viewAdminLesson(id, q) {
 
 /* ---------- router ---------- */
 async function route() {
-  document.querySelectorAll('.veil').forEach(v => v.remove());
+  document.querySelectorAll('.veil').forEach(v => v.remove()); LANG_GROUPS = [];
   const [path, qs] = (location.hash.slice(1) || '/').split('?');
   const q = new URLSearchParams(qs || '');
   if (!localStorage.getItem(TK)) return viewLogin();
@@ -1144,6 +1217,7 @@ async function route() {
     if ((x = m(/^\/work\/(\d+)$/))) return await viewWork(x[1]);
     if (path === '/ask') return await viewAsk();
     if (path === '/me') return await viewMe();
+    if (path === '/doc') return await viewDoc(q);
     if (path === '/admin') return await viewAdmin();
     if ((x = m(/^\/admin\/work\/(\d+)$/))) return await viewAdminWork(x[1]);
     if ((x = m(/^\/admin\/student\/(new|\d+)$/))) return await viewAdminStudent(x[1]);
