@@ -36,7 +36,7 @@ async function api(path, opt = {}) {
   const t = localStorage.getItem(TK); if (t) h['X-KM-Token'] = t;
   let body = opt.body;
   if (body && !(body instanceof Blob) && typeof body !== 'string') { body = JSON.stringify(body); h['Content-Type'] = 'application/json'; }
-  const r = await fetch(path, { method: opt.method || (body ? 'POST' : 'GET'), headers: h, body });
+  let r; try { r = await fetch(path, { method: opt.method || (body ? 'POST' : 'GET'), headers: h, body }); } catch (e) { throw new Error(navigator.onLine === false ? 'Нет интернета. Проверьте связь и попробуйте ещё раз' : 'Нет связи с сервером. Попробуйте ещё раз'); }
   let d = {}; try { d = await r.json(); } catch (e) {}
   if (r.status === 401 && path.startsWith('/api/km/') && path !== '/api/km/login') { localStorage.removeItem(TK); ME = null; go('#/login'); throw new Error('auth'); }
   if (!r.ok || d.error) throw new Error(d.error || 'Ошибка соединения');
@@ -263,7 +263,7 @@ function progHtml() {
   return `<button class="card prog hide-d" data-keys><div class="top"><div><div class="lbl">${R.complete ? 'Сертификат' : 'Домашние задания'}</div><div class="daynum" style="margin-top:8px"><b>${R.done}</b><span> из ${R.total} сдано</span></div></div>
     <div class="mk4">${ME.keys.map(k => `<i class="${k.state}"><img src="img/key.png" alt=""></i>`).join('')}</div></div>
     <div class="bar" style="margin-top:14px"><i style="width:${R.total ? Math.round(R.done / R.total * 100) : 0}%"></i></div>
-    <div class="small" style="margin-top:10px">${R.complete ? 'Все домашки приняты' : 'Для сертификата сдайте все' + (R.end_date ? ' до ' + fdate(R.end_date) : '')}</div></button>`;
+    <div class="small" style="margin-top:10px">${R.complete ? 'Все домашки приняты' : R.days_left != null && R.days_left < 0 ? 'Срок закончился ' + fdate(R.end_date) + '. Присылайте, Аня посмотрит, когда будет время.' : 'Для сертификата сдайте все' + (R.end_date ? ' до ' + fdate(R.end_date) : '') + (R.days_left != null && R.days_left <= 14 ? ' · осталось ' + R.days_left + ' ' + plural(R.days_left, 'день', 'дня', 'дней') : '')}</div></button>`;
 }
 const courseLabel = () => ME.reqs ? ME.reqs.course_label : '';
 document.addEventListener('click', e => { if (ME && e.target.closest('[data-keys]')) showKeys(); });
@@ -374,7 +374,7 @@ async function viewLesson(id, q) {
       try {
         const r = await api('/api/km/submit', { body: { kind: 'task', lesson_id: L.id, self_note: txt, photos: st.files.map(f => f.fid).filter(Boolean) } });
         toast(r.status === 'auto' ? 'Домашка засчитана. Следующий урок открыт' : 'Домашка отправлена. Следующий урок открыт', 3500);
-        L = await api('/api/km/lesson/' + id); await loadMe(); st.files = []; draw();
+        clearDraft('hwt'); L = await api('/api/km/lesson/' + id); await loadMe(); st.files = []; draw();
       } catch (er) { toast(er.message); sb.disabled = false; }
     };
     if (q && q.get && q.get('hw')) { const h = document.getElementById('hw'); if (h) h.scrollIntoView({ block: 'start' }); q = null; }
@@ -485,6 +485,17 @@ async function viewFinal() {
   };
 }
 
+/* ---------- drafts: text she typed survives a closed app or a failed upload ---------- */
+const DRAFT_IDS = ['hwt', 'nt', 'qt'];
+const dkey = id => 'km_draft:' + location.hash + ':' + id;
+const clearDraft = id => { try { localStorage.removeItem(dkey(id)); } catch (e) {} };
+document.addEventListener('input', e => { if (DRAFT_IDS.includes(e.target.id)) try { localStorage.setItem(dkey(e.target.id), e.target.value); } catch (er) {} });
+new MutationObserver(() => DRAFT_IDS.forEach(id => {
+  const t = document.getElementById(id); if (!t || t.dataset.dr) return; t.dataset.dr = 1;
+  let v = null; try { v = localStorage.getItem(dkey(id)); } catch (e) {}
+  if (v && !t.value) { t.value = v; t.dispatchEvent(new Event('input', { bubbles: true })); }
+})).observe($app, { childList: true, subtree: true });
+
 /* ---------- attachments: photo, video, voice ---------- */
 const fileKind = u => { const x = String(u || '').split('?')[0]; return /voice[^/]*$/i.test(x) || /\.(m4a|mp3|ogg|wav|aac)$/i.test(x) ? 'audio' : /\.(mp4|mov|m4v|webm|3gp)$/i.test(x) ? 'video' : 'image'; };
 function mediaHtml(urls) {
@@ -566,7 +577,7 @@ async function viewTasks() {
    <div class="card cert ${R.complete ? 'ok' : ''}" style="margin-top:14px"><div class="top"><div><div class="lbl">${R.complete ? 'Сертификат KEY MASTER' : 'Домашние задания'}</div>
      <div class="daynum" style="margin-top:8px"><b>${R.done}</b><span> из ${R.total} сдано</span></div></div><div class="pc">${pct}%</div></div>
      <div class="bar" style="margin-top:14px"><i style="width:${pct}%"></i></div>
-     <div class="small" style="margin-top:10px">${R.complete ? 'Всё принято' + (R.certificate_at ? ' ' + fdate(R.certificate_at) : '') + '. Аня пришлёт сертификат.' : ended ? 'Срок закончился ' + fdate(R.end_date) + '. Присылайте, Аня посмотрит, когда будет время.' : 'Для сертификата сдайте все домашки' + (R.end_date ? ' до ' + fdate(R.end_date) : '')}</div></div>
+     <div class="small" style="margin-top:10px">${R.complete ? 'Всё принято' + (R.certificate_at ? ' ' + fdate(R.certificate_at) : '') + '. Аня пришлёт сертификат.' : ended ? 'Срок закончился ' + fdate(R.end_date) + '. Присылайте, Аня посмотрит, когда будет время.' : 'Для сертификата сдайте все домашки' + (R.end_date ? ' до ' + fdate(R.end_date) : '') + (R.days_left != null && R.days_left <= 14 ? ' · осталось ' + R.days_left + ' ' + plural(R.days_left, 'день', 'дня', 'дней') : '')}</div></div>
    ${nx ? `<a class="acc next" href="${hwHref(nx)}"><div class="lbl">${nx.status === 'redo' ? 'Аня вернула на доработку' : 'Следующая домашка'}</div><div class="caps">${esc(nx.title)}</div>
      <span class="btn iv">${nx.status === 'redo' ? 'Открыть комментарий' : 'Сдать'}</span></a>` : ''}
    ${R.sections.filter(sec => sec.items.some(it => it.status !== 'locked')).map(sec => `<div class="sec"><div class="sech"><span class="lbl">${esc(sec.title)}</span><span class="lbl">${sec.items.filter(x => x.status === 'done').length} / ${sec.items.length}</span></div>
@@ -596,7 +607,8 @@ async function viewReport(q) {
        <div style="margin-top:8px;line-height:1.6">Хорошее освещение, без фильтров. Каждый глаз крупно. Всё лицо целиком. Оба глаза сверху: клиентка смотрит вниз, чтобы было видно со стороны мастера.${kind === 'wear' ? ' Для носки: фото на коррекции, до расчёсывания и после.' : ''}</div></details></div>
      <div class="sec"><span class="lbl">${kind === 'task' ? 'Комментарий' : kind === 'wear' ? 'Сколько носятся и что заметили' : kind === 'client' ? 'Какая процедура и как всё прошло' : kind === 'final' ? 'Ваш прогресс: что изменилось' : 'Опишите работу: сколько ушло времени и какие ошибки, по-вашему, здесь есть'}</span><textarea class="field" id="nt" placeholder="${kind === 'work' ? 'Например: 2D, 3:20. Во внутреннем уголке большой отступ, на левом глазу ушло направление' : kind === 'final' ? 'Например: первая работа 4 часа, сейчас 2:50. Направление ровное, склеек нет, отступ одинаковый' : ''}"></textarea></div>
      <button class="btn" id="send" style="margin-top:6px">Отправить Ане</button>
-     <div class="small" style="text-align:center;margin-top:12px">Аня проверяет домашки по вторникам и пятницам</div></div>`, { narrow: true });
+     <div class="small" style="text-align:center;margin-top:12px">Аня проверяет домашки по вторникам и пятницам</div>
+     <div class="small" style="text-align:center;margin-top:6px;opacity:.75">Фото видит только Аня. Предупредите модель, что отправляете их на разбор.</div></div>`, { narrow: true });
     bindAttach(st, 'ra', draw);
     const mq = document.getElementById('mq'); if (mq) mq.onchange = () => { st.mannequin = mq.checked; };
     const nt = document.getElementById('nt'); nt.value = st.note || ''; nt.oninput = () => st.note = nt.value;
@@ -610,7 +622,7 @@ async function viewReport(q) {
       const btn = e.target; btn.disabled = true;
       try {
         const r = await api('/api/km/submit', { body: { kind, lesson_id: L ? L.id : null, effect: kind === 'work' ? st.effect : '', volume: st.effect, mannequin: st.mannequin, photos: st.files.map(p => p.fid).filter(Boolean), self_tags: st.tags, self_note: st.note || '' } });
-        toast(r.status === 'auto' ? 'Домашка засчитана' : 'Отправлено. Аня проверит во вторник или пятницу', 3500); go('#/work/' + r.id);
+        toast(r.status === 'auto' ? 'Домашка засчитана' : 'Отправлено. Аня проверит во вторник или пятницу', 3500); clearDraft('nt'); go('#/work/' + r.id);
       } catch (er) { toast(er.message); btn.disabled = false; }
     };
   };
@@ -673,7 +685,7 @@ async function viewAsk() {
     const t = document.getElementById('qt').value.trim(); if (!t && !st.files.some(f => f.kind === 'audio')) return toast('Напишите вопрос или запишите голосовое');
     if (!filesReady(st)) return toast('Подождите, файлы ещё загружаются');
     e.target.disabled = true;
-    try { await api('/api/km/submit', { body: { kind: 'question', self_note: t || 'Голосовое сообщение', photos: st.files.map(f => f.fid).filter(Boolean) } }); toast('Вопрос отправлен'); viewAsk(); } catch (er) { toast(er.message); e.target.disabled = false; }
+    try { await api('/api/km/submit', { body: { kind: 'question', self_note: t || 'Голосовое сообщение', photos: st.files.map(f => f.fid).filter(Boolean) } }); clearDraft('qt'); toast('Вопрос отправлен'); viewAsk(); } catch (er) { toast(er.message); e.target.disabled = false; }
   };
 }
 
@@ -997,7 +1009,7 @@ async function viewAdminLesson(id, q) {
       });
     });
     $app.querySelectorAll('[data-mv]').forEach(b => b.onclick = async () => { const [what, id, dir] = b.dataset.mv.split(':'); await api('/api/km/admin/move', { body: { what, id: +id, dir } }); viewAdminLesson(l.id, q); });
-    document.getElementById('ld').onclick = async () => { if (!confirm('Удалить урок совсем?')) return; await api('/api/km/admin/lesson/delete', { body: { id: l.id } }); ATAB = 'content'; go('#/admin'); };
+    document.getElementById('ld').onclick = async () => { if (!confirm('Удалить урок совсем? Сданные к нему домашки пропадут из списков. Если урок просто не нужен сейчас, лучше снимите галочку «Показывать ученицам».')) return; await api('/api/km/admin/lesson/delete', { body: { id: l.id } }); ATAB = 'content'; go('#/admin'); };
   }
 }
 

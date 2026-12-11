@@ -6,7 +6,7 @@
  --safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)
 }
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{background:var(--bg);color:var(--bd);font-family:Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased;min-height:100%}
+html,body{font-variant-numeric:lining-nums;background:var(--bg);color:var(--bd);font-family:Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased;min-height:100%}
 body{background:var(--bg) radial-gradient(ellipse at 85% -10%,#FBF7F2 0%,rgba(251,247,242,0) 55%) fixed}
 body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:999;opacity:.05;mix-blend-mode:multiply;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>")}
 button,input,textarea,select{font:inherit;color:inherit}

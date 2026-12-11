@@ -564,6 +564,28 @@ def _move(c, table, rid, direction, group_col):
 
 
 # ---------------------------------------------------------------- HTTP glue
+def _safe(fn, h, *a):
+    """Any unexpected error becomes a clear JSON answer instead of a dropped connection."""
+    if not str(a[0]).startswith('/api/km/'):
+        return False
+    try:
+        return fn(h, *a)
+    except (KeyError, ValueError, TypeError) as e:
+        print('km bad request', a[0], repr(e))
+        try:
+            h.j({'error': 'Неверный запрос'}, 400)
+        except Exception:
+            pass
+        return True
+    except Exception as e:
+        import traceback; traceback.print_exc()
+        try:
+            h.j({'error': 'Что-то пошло не так. Попробуйте ещё раз через минуту.'}, 500)
+        except Exception:
+            pass
+        return True
+
+
 def _token(h):
     return h.headers.get('X-KM-Token', '')
 
@@ -577,6 +599,10 @@ def _acc(h):
 
 
 def handle_get(h, path, query):
+    return _safe(_handle_get, h, path, query)
+
+
+def _handle_get(h, path, query):
     if not path.startswith('/api/km/'):
         return False
     if path.startswith(MEDIA):
@@ -648,6 +674,10 @@ def handle_get(h, path, query):
 
 
 def handle_post(h, path):
+    return _safe(_handle_post, h, path)
+
+
+def _handle_post(h, path):
     if not path.startswith('/api/km/'):
         return False
     ensure_tables()
@@ -703,6 +733,12 @@ def handle_post(h, path):
             h.j({'error': 'Напишите вопрос'}, 400); return True
         tags = [t for t in (d.get('self_tags') or []) if t in TAGS]
         lid = int(d['lesson_id']) if d.get('lesson_id') else None
+        if kind == 'task':
+            if not lid or not row('SELECT id FROM km_lessons WHERE id=? AND published=1', (lid,)):
+                h.j({'error': 'Урок не найден'}, 404); return True
+            st = lesson_states(a).get(lid, ('locked', None))
+            if st[0] == 'locked' and not is_admin(a):
+                h.j({'error': 'Урок откроется ' + lock_reason(st)}, 403); return True
         effect = str(d.get('effect') or '').strip()[:40]
         try:
             tsec = max(0, min(12 * 3600, int(d.get('timer_sec') or 0))) or None
@@ -850,6 +886,13 @@ def _admin_post(h, path, d, a):
         h.j({'ok': True}); return True
     if path == '/api/km/admin/student/delete':
         sid = int(d['id'])
+        files = []
+        for s in rows('SELECT photos,review_voice FROM km_submissions WHERE account_id=?', (sid,)):
+            files += [p for p in json.loads(s['photos'] or '[]') if str(p).startswith('runtime:')]
+            if str(s['review_voice'] or '').startswith('runtime:'):
+                files.append(s['review_voice'])
+        for f in files:   # her photos, videos and voice notes go too (RODO: nothing left behind)
+            (MEDIA_DIR / Path(f[8:]).name).unlink(missing_ok=True)
         with conn() as c:
             for t in ('km_sessions', 'km_progress', 'km_daily', 'km_drill_unlocks', 'km_submissions', 'km_lesson_access'):
                 c.execute(f'DELETE FROM {t} WHERE account_id=?', (sid,))

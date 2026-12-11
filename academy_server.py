@@ -143,7 +143,17 @@ class H(SimpleHTTPRequestHandler):
   clean=urllib.parse.urlparse(p).path
   if clean=='/':clean='/index.html'
   if clean in('/app','/app/'):clean='/app/index.html'
-  return str(STATIC/clean.lstrip('/'))
+  fp=(STATIC/urllib.parse.unquote(clean).lstrip('/')).resolve()
+  root=STATIC.resolve()
+  # never serve anything outside static/ (blocks /../lessons.db and similar)
+  if fp!=root and root not in fp.parents:return str(root/'__nope__')
+  return str(fp)
+ def end_headers(self):
+  # app shell must never be served stale after an update (Safari caches heuristically otherwise)
+  pth=urllib.parse.urlparse(self.path).path
+  if pth.startswith('/app') and not pth.startswith('/app/img/') and not pth.startswith('/app/fonts/') and not pth.startswith('/app/files/'):
+   self.send_header('Cache-Control','no-cache')
+  super().end_headers()
  def j(self,o,s=200):
   b=json.dumps(o,ensure_ascii=False).encode(); self.send_response(s); self.send_header('Content-Type','application/json; charset=utf-8'); self.send_header('Cache-Control','no-store'); self.end_headers(); self.wfile.write(b)
  def body(self):
