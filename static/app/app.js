@@ -353,7 +353,7 @@ async function viewBlock(id) {
   if (b.kind === 'bonus') {
     const ls = await Promise.all(b.lessons.map(l => api('/api/km/lesson/' + l.id).catch(() => null)));
     const ext = u => ((u || '').split('?')[0].split('.').pop() || 'file').slice(0, 4).toUpperCase();
-    files = ls.filter(Boolean).map(L => `<div class="sec">${ls.length > 1 ? `<span class="lbl">${esc(L.title)}</span>` : ''}${L.materials.map(m => `<a class="card doc" href="${esc(m.href)}" target="_blank" rel="noopener"><div class="ic" data-ext="${ext(m.href)}"></div><div class="grow"><div style="font:500 14.5px Manrope">${esc(m.caption)}</div>${m.note ? `<div class="small">${esc(m.note)}</div>` : ''}</div></a>`).join('')}</div>`).join('');
+    files = ls.filter(Boolean).map(L => `<div class="sec">${ls.length > 1 ? `<span class="lbl">${esc(L.title)}</span>` : ''}${L.materials.map(m => docCard(m.href, m.caption, m.note, ext(m.href), false)).join('')}</div>`).join('');
   }
   shell('#/lessons', `${topbar('#/lessons')}
    <div class="bcov"><img src="${esc(cov(b))}" alt=""><div class="t"><div class="lbl">${b.kind === 'bonus' ? 'Бонусы' : 'Блок ' + String(b.order_num).padStart(2, '0')}</div><div class="caps">${esc(b.title)}</div>${b.subtitle && b.kind !== 'drills' ? `<div class="small">${esc(b.subtitle)}</div>` : ''}</div></div>
@@ -397,7 +397,7 @@ async function viewLesson(id, q) {
       <div class="video" style="margin-top:12px">${vid}</div>
       <div class="lbl" style="margin-top:20px">${esc(L.block.title)} · урок ${ROMAN[L.order_num] || L.order_num}</div><div class="caps" style="font-size:32px;margin-top:10px">${esc(L.title)}</div>
       ${L.task ? hwCard(L, st, hwId) : ''}
-      ${L.materials.length ? `<div class="sec"><span class="lbl">Материалы к уроку</span>${L.materials.map(m => `<a class="card doc" href="${esc(docHref(m.href))}" target="_blank" rel="noopener"><div class="ic" data-ext="${ext(m.href)}"></div><div class="grow"><div style="font:500 14.5px Manrope">${esc(m.caption)}</div>${m.note ? `<div class="small">${esc(m.note)}</div>` : ''}</div></a>`).join('')}</div>` : ''}
+      ${L.materials.length ? `<div class="sec"><span class="lbl">Материалы к уроку</span>${L.materials.map(m => docCard(m.href, m.caption, m.note, ext(m.href), true)).join('')}</div>` : ''}
       ${L.konspekt ? `<div class="sec"><span class="lbl">Конспект</span><div class="kon">${konHtml(L.konspekt)}</div></div>` : ''}
       ${nextLessonBtn(L)}</div>
       <div class="hide-m"><span class="lbl" style="display:block;margin-bottom:12px">${esc(L.block.title)}</span>
@@ -484,6 +484,28 @@ function guardVideo() {
   };
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) exit(); });
 }
+/* material card: tap = open, round button = save to the phone.
+   Аня 2026-12-11: in the home-screen app iPhone opens a PDF with no toolbar, so saving goes through the share sheet («Сохранить в Файлы»). */
+function docCard(url, caption, note, ext, stamp) {
+  const open = stamp ? docHref(url) : url;
+  const fn = (String(caption || 'material').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'material') + (/^[A-Z0-9]{2,4}$/.test(ext || '') ? '.' + ext.toLowerCase() : '');
+  return `<div class="card doc"><a class="ic" href="${esc(open)}" target="_blank" rel="noopener" data-ext="${esc(ext)}"></a>
+   <a class="grow" href="${esc(open)}" target="_blank" rel="noopener"><div style="font:500 14.5px Manrope">${esc(caption)}</div>${note ? `<div class="small">${esc(note)}</div>` : ''}</a>
+   <button class="dlb" type="button" data-dl="${esc(stamp ? docHref(url, 1) : url)}" data-fn="${esc(fn)}" aria-label="Скачать">${svg('down')}</button></div>`;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-dl]'); if (!b) return;
+  e.preventDefault(); if (b.dataset.busy) return; b.dataset.busy = 1; b.classList.add('busy');
+  try {
+    const r = await fetch(b.dataset.dl, { credentials: 'same-origin' }); if (!r.ok) throw new Error('Файл не загрузился, попробуйте ещё раз');
+    const blob = await r.blob(); let fn = b.dataset.fn;
+    if (!/\.[a-z0-9]{2,4}$/i.test(fn)) fn += blob.type === 'application/pdf' ? '.pdf' : '';
+    const file = new File([blob], fn, { type: blob.type || 'application/octet-stream' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (er) { /* closed the sheet */ } }
+    else { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = fn; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 30000); toast('Файл сохранён в «Загрузки»'); }
+  } catch (er) { toast(er.message || 'Не получилось скачать'); }
+  delete b.dataset.busy; b.classList.remove('busy');
+});
 /* lesson PDFs open through the server, which stamps the student's e-mail on every page (Аня 2026-12-11) */
 const docHref = (u, dl) => (u && u.startsWith('/') && ME && ME.doc_key) ? '/api/km/doc?u=' + encodeURIComponent(u) + '&k=' + encodeURIComponent(ME.doc_key) + (dl ? '&dl=1' : '') : u;
 async function viewTheory(id) {
@@ -496,7 +518,7 @@ async function viewTheory(id) {
    <div class="lesson-grid"><div><div class="video" style="margin-top:12px">${vid}</div>
     <div class="lbl" style="margin-top:20px">Теория · урок ${L.display_num}</div><div class="caps" style="font-size:32px;margin-top:10px">${esc(theoryTitle(L))}</div>
     ${L.description ? `<div class="kon" style="font-size:15px">${esc(L.description)}</div>` : ''}</div>
-    <div>${L.materials && L.materials.length ? `<div class="sec"><span class="lbl">Материалы</span>${L.materials.map(m => `<div class="card doc"><a class="ic" href="${esc(docHref(m.view_url))}" target="_blank" rel="noopener" data-ext="${esc((m.file_type || 'doc').slice(0, 4).toUpperCase())}"></a><a class="grow" href="${esc(docHref(m.view_url))}" target="_blank" rel="noopener" style="font:500 14.5px Manrope">${esc(m.caption || 'Материал')}<small style="display:block;font:400 12px Manrope;color:var(--mut,#8a7a78);margin-top:3px">Открыть</small></a><a class="dlb" href="${esc(docHref(m.view_url, 1))}" aria-label="Скачать" title="Скачать">${svg('down')}</a></div>`).join('')}</div>` : ''}
+    <div>${L.materials && L.materials.length ? `<div class="sec"><span class="lbl">Материалы</span>${L.materials.map(m => docCard(m.view_url, m.caption || 'Материал', '', (m.file_type || 'doc').slice(0, 4).toUpperCase(), true)).join('')}</div>` : ''}
     <div class="sec acc task"><div class="lbl">${L.questions.length ? 'Тест' : 'Урок'}</div><div class="p" style="margin:10px 0 16px;color:#FFF6EE">${L.questions.length ? L.questions.length + ' ' + plural(L.questions.length, 'вопрос', 'вопроса', 'вопросов') + '. Чтобы открылся следующий урок, ответьте на все правильно.' : 'Посмотрите видео и переходите дальше.'}</div>
      <button class="btn iv" id="qs">${L.questions.length ? 'Начать тест' : 'Урок пройден'}</button></div></div></div>`);
   document.getElementById('qs').onclick = async () => {
