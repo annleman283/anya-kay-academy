@@ -607,8 +607,7 @@ async function viewReport(q) {
        <div style="margin-top:8px;line-height:1.6">Хорошее освещение, без фильтров. Каждый глаз крупно. Всё лицо целиком. Оба глаза сверху: клиентка смотрит вниз, чтобы было видно со стороны мастера.${kind === 'wear' ? ' Для носки: фото на коррекции, до расчёсывания и после.' : ''}</div></details></div>
      <div class="sec"><span class="lbl">${kind === 'task' ? 'Комментарий' : kind === 'wear' ? 'Сколько носятся и что заметили' : kind === 'client' ? 'Какая процедура и как всё прошло' : kind === 'final' ? 'Ваш прогресс: что изменилось' : 'Опишите работу: сколько ушло времени и какие ошибки, по-вашему, здесь есть'}</span><textarea class="field" id="nt" placeholder="${kind === 'work' ? 'Например: 2D, 3:20. Во внутреннем уголке большой отступ, на левом глазу ушло направление' : kind === 'final' ? 'Например: первая работа 4 часа, сейчас 2:50. Направление ровное, склеек нет, отступ одинаковый' : ''}"></textarea></div>
      <button class="btn" id="send" style="margin-top:6px">Отправить Ане</button>
-     <div class="small" style="text-align:center;margin-top:12px">Аня проверяет домашки по вторникам и пятницам</div>
-     <div class="small" style="text-align:center;margin-top:6px;opacity:.75">Фото видит только Аня. Предупредите модель, что отправляете их на разбор.</div></div>`, { narrow: true });
+     <div class="small" style="text-align:center;margin-top:12px">Аня проверяет домашки по вторникам и пятницам</div></div>`, { narrow: true });
     bindAttach(st, 'ra', draw);
     const mq = document.getElementById('mq'); if (mq) mq.onchange = () => { st.mannequin = mq.checked; };
     const nt = document.getElementById('nt'); nt.value = st.note || ''; nt.oninput = () => st.note = nt.value;
