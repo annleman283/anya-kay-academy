@@ -30,6 +30,7 @@ EFFECTS = {'basic': EFFECTS_BASIC, 'vip': EFFECTS_BASIC + ['4D', '5D']}
 COURSE_LABEL = {'basic': 'BASIC · 3 дня практики', 'vip': 'VIP · 6 дней практики'}
 SPEED = [('speed_classic', 'Классика за 3:00', ['Классика'], 180), ('speed_volume', 'Объём 2D или 3D за 3:30', ['2D', '3D'], 210)]
 WEEK_WORKS = 2
+FINAL_TASK = 'Итоговая работа с временем, коллаж «было и стало» и сравнение со своей целью из первого дня.'
 EMAIL_UID_BASE = 9_000_000_000_000  # synthetic academy user ids for students without Telegram
 
 mimetypes.add_type('application/manifest+json', '.webmanifest')
@@ -140,7 +141,11 @@ CREATE TABLE IF NOT EXISTS km_drill_unlocks(account_id INTEGER NOT NULL,lesson_i
 
 # ---------------------------------------------------------------- seed content
 def _reading(name):
-    """Lesson reading text (teleprompter) -> конспект: drop the title line and slide markers."""
+    """Конспект for a lesson: the written summary in km_content/konspekty/ (Аня 2026-12-11: a real summary, not her words);
+    falls back to the reading text (teleprompter) without the title line and slide markers."""
+    k = BASE / 'km_content' / 'konspekty' / (name.split(' - ')[0] + '.md')
+    if k.exists():
+        return k.read_text(encoding='utf-8').strip()
     p = BASE / 'km_content' / name
     if not p.exists():
         return ''
@@ -264,35 +269,54 @@ def requirements(a):
     if end:
         subs = [x for x in subs if (x['created_at'] or '')[:10] <= end.isoformat()]
     course = a.get('course') if a.get('course') in EFFECTS else 'vip'
-    item = lambda key, title, st, sid, note='': {'key': key, 'title': title, 'status': st, 'sub_id': sid, 'note': note}
+    item = lambda key, title, st, sid, note='', kind='task': {'key': key, 'title': title, 'status': st, 'sub_id': sid, 'note': note, 'kind': kind}
     eff = []
     for e in EFFECTS[course]:
         st, sid = _status([x for x in subs if x['kind'] == 'work' and x['effect'] == e])
-        eff.append(item('effect:' + e, e, st, sid, 'на манекене' if sid and any(x['id'] == sid and x['mannequin'] for x in subs) else ''))
+        eff.append(item('effect:' + e, 'Наращивание: ' + e, st, sid, 'на манекене' if sid and any(x['id'] == sid and x['mannequin'] for x in subs) else '', 'volume'))
+        eff[-1]['effect'] = e
     # no stopwatch: the student writes her time in the description, Аня ticks «время в норме» when accepting
     speed = []
     for key, title, effs, mx in SPEED:
         ok = [x for x in subs if x['kind'] == 'work' and x['effect'] in effs and not x['mannequin'] and x['verdict'] == 'accepted' and x['speed_ok']]
-        speed.append(item(key, title, 'done' if ok else 'todo', ok[0]['id'] if ok else None, 'время пишете в отчёте, Аня отметит'))
+        speed.append(item(key, 'Скорость: ' + title, 'done' if ok else 'todo', ok[0]['id'] if ok else None, 'время пишете в отчёте, Аня отметит', 'speed'))
     wear = [x for x in subs if x['kind'] == 'wear']
     nw = sum(1 for x in wear if x['verdict'] == 'accepted')
     rest = [x for x in wear if x['verdict'] != 'accepted']
     wst, wsid = ('done', None) if nw >= 2 else _status(rest)
-    other = [item('wear', 'Носка: 2 отчёта', wst, wsid, f'{min(nw, 2)} из 2'),
-             item('client', 'Первая платная клиентка', *_status([x for x in subs if x['kind'] == 'client']))]
-    day = program_day(a)
-    tasks = []
-    for l in rows('''SELECT l.id,l.title,l.unlock_day,l.block_id FROM km_lessons l JOIN km_blocks b ON b.id=l.block_id
-                     WHERE l.published=1 AND b.published=1 AND l.task<>'' AND l.task_required=1 AND l.drill_tag IS NULL ORDER BY b.order_num,l.order_num'''):
-        st, sid = _status([x for x in subs if x['kind'] == 'task' and x['lesson_id'] == l['id']])
-        if st == 'todo' and (day is None or day < int(l['unlock_day'])):
-            st = 'locked'
-        it = item('task:%d' % l['id'], l['title'], st, sid, unlock_date(a, l) or '')
-        it['lesson_id'] = l['id']
-        tasks.append(it)
-    sections = [{'key': 'effects', 'title': 'Объёмы', 'items': eff}, {'key': 'final', 'title': 'Скорость, носка, клиентка', 'items': speed + other},
-                {'key': 'tasks', 'title': 'Домашки к урокам', 'items': tasks}]
-    allit = eff + speed + other + tasks
+    wear_it = item('wear', 'Носка: 2 отчёта', wst, wsid, f'{min(nw, 2)} из 2', 'wear')
+    client_it = item('client', 'Первая платная клиентка', *_status([x for x in subs if x['kind'] == 'client']), '', 'client')
+    final_it = item('final', 'Итоговая работа', *_status([x for x in subs if x['kind'] == 'final']), FINAL_TASK, 'final')
+    states = lesson_states(a)
+    sections, tasks = [], []
+    blocks = rows("SELECT id,title,subtitle,kind FROM km_blocks WHERE published=1 AND kind NOT IN ('drills','bonus') ORDER BY order_num")
+    for b in blocks:
+        its = []
+        for l in rows("SELECT id,title,task,task_required,order_num FROM km_lessons WHERE block_id=? AND published=1 AND drill_tag IS NULL ORDER BY order_num", (b['id'],)):
+            lst = states.get(l['id'], ('locked', None))
+            if l['task'] and l['task_required']:
+                st, sid = _status([x for x in subs if x['kind'] == 'task' and x['lesson_id'] == l['id']])
+                if st == 'todo' and lst[0] == 'locked':
+                    st = 'locked'
+                it = item('task:%d' % l['id'], l['title'], st, sid, lock_reason(lst) if st == 'locked' else '', 'task')
+                it['lesson_id'] = l['id']; it['task'] = l['task']
+                its.append(it); tasks.append(it)
+            if l['title'] == 'Модели':   # «отработайте все объёмы с обучения» is the homework of this lesson
+                for e in eff:
+                    e['lesson_id'] = l['id']
+                    if e['status'] == 'todo' and lst[0] == 'locked':
+                        e['status'] = 'locked'
+                its += eff
+        if b['title'].startswith('Скорость'):
+            its += speed
+        if b['title'].startswith('Сервис'):
+            its += [wear_it, client_it]
+        if its:
+            sections.append({'key': 'b%d' % b['id'], 'title': b['title'], 'items': its})
+    placed = {id(x) for sec in sections for x in sec['items']}
+    extra = [x for x in eff + speed + [wear_it, client_it] if id(x) not in placed]
+    sections.append({'key': 'final', 'title': 'В конце стажировки', 'items': extra + [final_it]})
+    allit = [x for sec in sections for x in sec['items']]
     done = sum(1 for x in allit if x['status'] == 'done')
     out = {'sections': sections, 'done': done, 'total': len(allit), 'complete': bool(allit) and done == len(allit),
            'tasks_complete': bool(tasks) and all(x['status'] == 'done' for x in tasks),
@@ -305,18 +329,43 @@ def requirements(a):
     return out
 
 
-def lesson_state(l, a, day, watched, unlocked_drills):
-    if l.get('drill_tag'):
-        return 'open'  # drills are open for everybody; Аня's tag highlights them
-    if day is None or day < int(l['unlock_day']):
-        return 'locked'
-    return 'done' if l['id'] in watched else 'open'
+def lesson_states(a):
+    """Lessons open one after another: the next one opens when the homework of the previous one is handed in
+    (Аня 2026-12-11: «не от дней, а от заданий»). Drills and bonus files are always open.
+    Returns {lesson_id: (state, title of the lesson whose homework is still missing)}."""
+    day = program_day(a)
+    started = day is not None and day >= 1
+    ls = rows('''SELECT l.id,l.title,l.task,l.task_required,l.drill_tag,b.kind FROM km_lessons l JOIN km_blocks b ON b.id=l.block_id
+                 WHERE l.published=1 AND b.published=1 ORDER BY b.order_num,l.order_num''')
+    handed = {x['lesson_id'] for x in rows("SELECT DISTINCT lesson_id FROM km_submissions WHERE account_id=? AND kind='task' AND lesson_id IS NOT NULL", (a['id'],))}
+    watched = {x['lesson_id'] for x in rows('SELECT lesson_id FROM km_progress WHERE account_id=? AND watched=1', (a['id'],))}
+    out, blocker, first_lock = {}, None, True
+    for l in ls:
+        if l['drill_tag'] or l['kind'] in ('drills', 'bonus'):
+            out[l['id']] = ('open', None); continue
+        if not started or blocker:
+            out[l['id']] = ('locked', blocker if first_lock else '…'); first_lock = False; continue
+        has_task = bool(l['task']) and l['task_required']
+        done = l['id'] in handed if has_task else l['id'] in watched
+        out[l['id']] = ('done' if done else 'open', None)
+        if has_task and not done:
+            blocker = l['title']
+    return out
+
+
+def lesson_state(l, a, day, watched, unlocked_drills, states=None):
+    st = (states or lesson_states(a)).get(l['id'], ('locked', None))
+    return st[0]
 
 
 def unlock_date(a, l):
-    if not a.get('start_date'):
-        return None
-    return (dt.date.fromisoformat(a['start_date']) + dt.timedelta(days=int(l['unlock_day']) - 1)).isoformat()
+    return None  # lessons no longer open by date
+
+
+def lock_reason(st):
+    if st[1] == '…':
+        return 'по порядку, после предыдущих уроков'
+    return ('после домашки «%s»' % st[1]) if st[1] else 'после старта стажировки'
 
 
 def lessons_view(a):
@@ -325,9 +374,12 @@ def lessons_view(a):
     drills = {x['lesson_id'] for x in rows('SELECT lesson_id FROM km_drill_unlocks WHERE account_id=?', (a['id'],))}
     blocks = rows('SELECT * FROM km_blocks WHERE published=1 ORDER BY order_num')
     ls = rows('SELECT id,block_id,order_num,title,subtitle,duration_min,unlock_day,drill_tag,task,task_required FROM km_lessons WHERE published=1 ORDER BY block_id,order_num')
+    states = lesson_states(a)
     for l in ls:
-        l['state'] = lesson_state(l, a, day, watched, drills)
-        l['unlock_date'] = unlock_date(a, l)
+        st = states.get(l['id'], ('locked', None))
+        l['state'] = st[0]
+        l['unlock_date'] = None
+        l['lock_reason'] = lock_reason(st) if st[0] == 'locked' else ''
         l['for_you'] = l['id'] in drills
     for b in blocks:
         b['lessons'] = [l for l in ls if l['block_id'] == b['id']]
@@ -378,8 +430,9 @@ def lesson_detail(a, lid):
     if not l:
         return None, 'Урок не найден'
     day = program_day(a)
-    if not is_admin(a) and not l.get('drill_tag') and (day is None or day < int(l['unlock_day'])):
-        return None, 'Урок ещё закрыт'
+    states = lesson_states(a)
+    if not is_admin(a) and states.get(lid, ('locked',))[0] == 'locked':
+        return None, 'Урок откроется ' + lock_reason(states.get(lid, ('locked', None)))
     b = row('SELECT id,title,subtitle,order_num FROM km_blocks WHERE id=?', (l['block_id'],))
     l['block'] = b
     l['materials'] = rows('SELECT * FROM km_materials WHERE lesson_id=? ORDER BY order_num', (lid,))
@@ -393,14 +446,13 @@ def lesson_detail(a, lid):
     p = row('SELECT * FROM km_progress WHERE account_id=? AND lesson_id=?', (a['id'], lid)) or {}
     l['position_sec'] = p.get('position_sec', 0)
     l['watched'] = bool(p.get('watched'))
-    l['siblings'] = [dict(x, state=lesson_state(x, a, day, set(), set())) for x in
+    l['siblings'] = [dict(x, state=states.get(x['id'], ('locked', None))[0]) for x in
                      rows('SELECT id,order_num,title,duration_min,unlock_day,drill_tag FROM km_lessons WHERE block_id=? AND published=1 ORDER BY order_num', (l['block_id'],))]
     watched = {x['lesson_id'] for x in rows('SELECT lesson_id FROM km_progress WHERE account_id=? AND watched=1', (a['id'],))}
     for s in l['siblings']:
-        if s['state'] == 'open' and s['id'] in watched and not s.get('drill_tag'):
-            s['state'] = 'done'
-        s['unlock_date'] = unlock_date(a, s)
-    l['my_submissions'] = rows("SELECT id,status,verdict,created_at FROM km_submissions WHERE account_id=? AND lesson_id=? ORDER BY id DESC", (a['id'], lid))
+        s['unlock_date'] = None
+        s['lock_reason'] = lock_reason(states.get(s['id'], ('locked', None))) if s['state'] == 'locked' else ''
+    l['my_submissions'] = rows("SELECT id,status,verdict,created_at,self_note FROM km_submissions WHERE account_id=? AND lesson_id=? ORDER BY id DESC", (a['id'], lid))
     return l, ''
 
 
@@ -421,7 +473,7 @@ def submission_out(s):
 def save_upload(handler, kind):
     name = Path(urllib.parse.unquote(handler.headers.get('X-File-Name', 'file.bin'))).name
     length = int(handler.headers.get('Content-Length', '0') or 0)
-    limit = (300 if kind == 'admin' else 25) * 1024 * 1024
+    limit = (300 if kind == 'admin' else 100) * 1024 * 1024  # students may attach short videos
     if length <= 0:
         return None, 'Пустой файл'
     if length > limit:
@@ -565,11 +617,13 @@ def handle_post(h, path):
             c.execute('UPDATE km_accounts SET goal=? WHERE id=?', (str(d.get('goal', ''))[:2000], aid))
         h.j({'ok': True}); return True
     if path == '/api/km/submit':
-        kind = d.get('kind') if d.get('kind') in ('work', 'task', 'wear', 'question', 'client') else 'work'
-        photos = [p for p in (d.get('photos') or []) if str(p).startswith('runtime:')][:10]
+        kind = d.get('kind') if d.get('kind') in ('work', 'task', 'wear', 'question', 'client', 'final') else 'work'
+        photos = [p for p in (d.get('photos') or []) if str(p).startswith('runtime:')][:12]  # photos, videos and voice notes
         note = str(d.get('self_note', '')).strip()[:4000]
-        if kind in ('work', 'wear', 'client') and not photos:
+        if kind in ('work', 'wear', 'client', 'final') and not photos:
             h.j({'error': 'Добавьте хотя бы одно фото'}, 400); return True
+        if kind == 'task' and not photos and not note:
+            h.j({'error': 'Напишите ответ или прикрепите файл'}, 400); return True
         if kind == 'question' and not note:
             h.j({'error': 'Напишите вопрос'}, 400); return True
         tags = [t for t in (d.get('self_tags') or []) if t in TAGS]

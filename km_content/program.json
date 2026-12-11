@@ -192,6 +192,11 @@
        "url": "/app/files/ankieta-klientki-pl.pdf"
       },
       {
+       "caption": "Как действовать по анкете",
+       "url": "/app/files/kak-dejstvovat-po-ankete.pdf",
+       "note": "Если клиентка ответила «да» на вопрос анкеты"
+      },
+      {
        "caption": "Памятка по уходу (RU)",
        "url": "/app/files/pamyatka-uhod-ru.pdf"
       },
@@ -306,67 +311,93 @@
    ]
   },
   {
-   "title": "Финал",
-   "subtitle": "четвёртый ключ",
-   "cover": "img/c-final.jpg",
-   "lessons": [
-    {
-     "title": "Итоговая работа",
-     "subtitle": "было и стало",
-     "day": 22,
-     "task": "Пришлите итоговую работу с замером времени, коллаж «было и стало» и сверку со своей целью из первого дня.",
-     "check": 1
-    }
-   ]
-  },
-  {
    "title": "Бонусы",
    "subtitle": "шаблоны и памятки",
    "cover": "img/c-bonusy.jpg",
    "lessons": [
     {
-     "title": "Анкеты и памятки",
-     "subtitle": "для ваших клиенток",
+     "title": "Для клиенток",
+     "subtitle": "анкеты и памятки",
      "day": 1,
      "required": 0,
      "task": "",
-     "konspekt": "Анкета клиентки и памятка по уходу на трёх языках. Распечатайте или отправляйте клиенткам в переписке.",
+     "konspekt": "",
      "materials": [
       {
-       "caption": "Анкета клиентки (RU)",
-       "url": "/app/files/anketa-klientki-ru.pdf"
+       "caption": "Анкета клиентки · русский",
+       "url": "/app/files/anketa-klientki-ru.pdf",
+       "note": "Заполняете перед первой процедурой"
       },
       {
-       "caption": "Анкета клієнтки (UA)",
-       "url": "/app/files/anketa-klientky-ua.pdf"
+       "caption": "Анкета клієнтки · українська",
+       "url": "/app/files/anketa-klientky-ua.pdf",
+       "note": "Та же анкета на украинском"
       },
       {
-       "caption": "Ankieta klientki (PL)",
-       "url": "/app/files/ankieta-klientki-pl.pdf"
+       "caption": "Ankieta klientki · polski",
+       "url": "/app/files/ankieta-klientki-pl.pdf",
+       "note": "Та же анкета на польском"
       },
       {
-       "caption": "Памятка по уходу (RU)",
-       "url": "/app/files/pamyatka-uhod-ru.pdf"
+       "caption": "Памятка по уходу · русский",
+       "url": "/app/files/pamyatka-uhod-ru.pdf",
+       "note": "Распечатайте или отправьте клиентке фото"
       },
       {
-       "caption": "Пам'ятка з догляду (UA)",
-       "url": "/app/files/pamyatka-dohlyad-ua.pdf"
+       "caption": "Пам'ятка з догляду · українська",
+       "url": "/app/files/pamyatka-dohlyad-ua.pdf",
+       "note": "Памятка на украинском"
       },
       {
-       "caption": "Zalecenia pielęgnacyjne (PL)",
-       "url": "/app/files/zalecenia-pl.pdf"
-      },
+       "caption": "Zalecenia pielęgnacyjne · polski",
+       "url": "/app/files/zalecenia-pl.pdf",
+       "note": "Памятка на польском"
+      }
+     ]
+    },
+    {
+     "title": "Для работы",
+     "subtitle": "алгоритмы и план",
+     "day": 1,
+     "required": 0,
+     "task": "",
+     "konspekt": "",
+     "materials": [
       {
        "caption": "Алгоритм процедуры",
-       "url": "/app/files/algoritm-procedury.pdf"
+       "url": "/app/files/algoritm-procedury.pdf",
+       "note": "Что говорить и делать на каждом этапе. Держите рядом на столе"
       },
       {
+       "caption": "Как действовать по анкете",
+       "url": "/app/files/kak-dejstvovat-po-ankete.pdf",
+       "note": "Если клиентка ответила «да»: аллергия, линзы, воспаление"
+      },
+      {
+       "caption": "План практики на месяц",
+       "url": "/app/files/modeli-plan-praktiki.pdf",
+       "note": "Все объёмы с обучения: отмечайте, что сделали"
+      }
+     ]
+    },
+    {
+     "title": "Переписка",
+     "subtitle": "готовые сообщения",
+     "day": 1,
+     "required": 0,
+     "task": "",
+     "konspekt": "",
+     "materials": [
+      {
        "caption": "Готовые сообщения клиенткам",
-       "url": "/app/files/gotovye-soobshcheniya.pdf"
+       "url": "/app/files/gotovye-soobshcheniya.pdf",
+       "note": "Подтверждение, напоминание, лист ожидания, день рождения и другие"
       }
      ]
     }
-   ]
+   ],
+   "kind": "bonus",
+   "description": "Все файлы стажировки в одном месте. Открывайте, скачивайте, печатайте."
   }
  ]
 }
