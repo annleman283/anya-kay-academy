@@ -230,6 +230,8 @@ def is_admin(a):
 
 
 def program_day(a):
+    if a and not a.get('start_date') and is_admin(a):
+        return 1   # Аня 2026-12-11: her own login shows the Стажировка as a student sees it on day 1
     if not a or not a.get('start_date'):
         return None
     try:
@@ -362,6 +364,8 @@ def lesson_states(a):
     out, blocker, first_lock = {}, None, True
     for l in ls:
         ov = access.get(l['id'])   # Аня can open or close any lesson for one student by hand
+        if is_admin(a):   # Аня sees every lesson open
+            ov = 'open'
         if ov == 'closed':
             out[l['id']] = ('locked', '#closed'); continue
         if ov == 'open':
