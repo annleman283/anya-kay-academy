@@ -503,11 +503,13 @@ async function viewTheory(id) {
     if (!L.questions.length) { await api('/api/lesson/complete', { body: { lesson_id: L.id } }); toast('Готово, следующий урок открыт'); return go('#/'); }
     runQuiz(L.questions, async answers => {
       const r = await api('/api/quiz/submit', { body: { lesson_id: L.id, answers } });
-      return { ok: r.passed, text: r.passed ? 'Тест пройден. Следующий урок открыт.' : `Правильно ${r.score} из ${r.total}. Посмотрите урок ещё раз и попробуйте снова.`, score: r.score, total: r.total };
-    }, true);
+      return { ok: r.passed, text: r.passed ? 'Тест пройден. Следующий урок открыт.' : `Правильно ${r.score} из ${r.total}. Посмотрите урок ещё раз и попробуйте снова.`, score: r.score, total: r.total, answers: r.answers, retry: () => viewTheory(L.id) };
+    }, '/api/quiz/check');
   };
 }
-function runQuiz(qs, finish, check) {
+function runQuiz(qs, finish, checkUrl) {
+  // Аня 2026-12-11: after every answer she sees right/wrong + the correct option, presses «Дальше»;
+  // at the end a result page with the score and every mistake (not a sheet: route() would close it).
   let i = 0; const answers = {};
   const step = () => {
     const q = qs[i];
@@ -515,28 +517,34 @@ function runQuiz(qs, finish, check) {
      ${q.photo_url ? `<img src="${esc(q.photo_url)}" style="border-radius:16px;margin-bottom:14px" alt="">` : ''}
      <div style="font:500 17px/1.45 Manrope;color:var(--ink);margin-bottom:16px">${esc(q.question_text)}</div>
      ${q.options.map((o, k) => `<button class="card q-opt" data-k="${k}">${esc(o)}</button>`).join('')}<div id="qx"></div>`, (el, close) => {
+      el.parentNode.addEventListener('click', e => { if (e.target === el.parentNode) e.stopImmediatePropagation(); }, true); // no closing by tapping outside mid-test
       el.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => {
         if (el.dataset.done) return; el.dataset.done = 1;
         const txt = q.options[+b.dataset.k]; answers[q.id] = txt;
-        if (check) {
-          try {
-            const r = await api('/api/quiz/check', { body: { question_id: q.id, answer_text: txt } });
-            b.classList.add(r.correct ? 'ok' : 'bad');
-            if (!r.correct) el.querySelectorAll('[data-k]').forEach(x => { if (x.textContent === r.correct_text) x.classList.add('ok'); });
-            el.querySelector('#qx').innerHTML = `${r.explanation ? `<div class="small" style="margin:6px 0 14px">${esc(r.explanation)}</div>` : ''}<button class="btn" id="nx">${i + 1 < qs.length ? 'Дальше' : 'Завершить'}</button>`;
-            el.querySelector('#nx').onclick = () => { close(); next(); };
-          } catch (e) { toast(e.message); }
-        } else { close(); next(); }
+        try {
+          const r = await api(checkUrl, { body: { question_id: q.id, answer_text: txt } });
+          b.classList.add(r.correct ? 'ok' : 'bad');
+          if (!r.correct) el.querySelectorAll('[data-k]').forEach(x => { if (x.textContent === r.correct_text) x.classList.add('ok'); });
+          el.querySelector('#qx').innerHTML = `<div class="small" style="margin:6px 0 14px;font-weight:500;color:${r.correct ? '#2E6B3F' : 'var(--bd)'}">${r.correct ? 'Верно' : 'Неверно. Правильный ответ отмечен зелёным.'}</div>${r.explanation ? `<div class="small" style="margin:0 0 14px">${esc(r.explanation)}</div>` : ''}<button class="btn" id="nx">${i + 1 < qs.length ? 'Дальше' : 'Завершить'}</button>`;
+          el.querySelector('#nx').onclick = () => { close(); next(); };
+        } catch (e) { el.dataset.done = ''; toast(e.message); }
       });
     });
   };
   const next = async () => {
     i++; if (i < qs.length) return step();
-    const r = await finish(answers);
-    sheet(`<div style="text-align:center"><img src="/app/img/key.png" style="height:26px;margin:0 auto" alt=""><div class="caps" style="font-size:34px;margin-top:16px">${r.ok ? 'Готово' : 'Почти'}</div>
-     <div class="daynum" style="margin:14px 0"><b>${r.score}</b><span> / ${r.total}</span></div><div class="p">${esc(r.text)}</div>
-     <button class="btn" data-close style="margin-top:20px">${r.ok ? 'Дальше' : 'Понятно'}</button></div>`);
-    STAGE = 'theory'; go('#/');
+    let r; try { r = await finish(answers); } catch (e) { return toast(e.message); }
+    const wrong = (r.answers || []).filter(a => !a.is_correct);
+    shell('#/', `${topbar('#/')}<div style="text-align:center;margin-top:10px"><img src="/app/img/key.png" style="height:26px;margin:0 auto" alt="">
+      <div class="caps" style="font-size:34px;margin-top:16px">${r.ok ? 'Тест сдан' : 'Пока не сдан'}</div>
+      <div class="daynum" style="margin:14px 0"><b>${r.score}</b><span> / ${r.total}</span></div><div class="p">${esc(r.text)}</div></div>
+      ${wrong.length ? `<div class="sec"><span class="lbl">Ошибки · ${wrong.length}</span>${wrong.map(a => `<div class="card" style="padding:16px 18px;margin-bottom:10px">
+        <div style="font:500 15px/1.45 Manrope;color:var(--ink)">${esc(a.question_text)}</div>
+        <div class="small" style="margin-top:8px;color:var(--bd)">Ваш ответ: ${esc(a.chosen_text)}</div>
+        <div class="small" style="margin-top:4px;color:#2E6B3F">Правильно: ${esc(a.correct_text)}</div></div>`).join('')}</div>` : ''}
+      <div class="sec">${r.ok ? '' : '<button class="btn" id="again">Пройти ещё раз</button>'}<a class="btn ${r.ok ? '' : 'ghostb'}" href="#/" style="margin-top:10px">На главную</a></div>`, { narrow: true });
+    const ag = document.getElementById('again'); if (ag) ag.onclick = () => r.retry();
+    STAGE = 'theory'; loadMe().catch(() => {});
   };
   step();
 }
@@ -549,8 +557,9 @@ async function viewFinal() {
     const d = await api('/api/final/start');
     runQuiz(d.questions, async answers => {
       const r = await api('/api/final/submit', { body: { answers } });
-      return { ok: r.passed, score: r.score, total: r.total, text: r.passed ? `Тест сдан на ${r.percent}%. Ключ «Теория» ваш.` : `${r.percent}%. Повторите темы: ${(r.weak_topics || []).map(w => w.title).join(', ')}.` };
-    }, false);
+      return { ok: r.passed, score: r.score, total: r.total, answers: r.answers, retry: () => viewFinal(),
+        text: r.passed ? `Тест сдан на ${r.percent}%. Ключ «Теория» ваш.` : `${r.percent}%, а нужно 70%. Повторите темы: ${(r.weak_topics || []).map(w => w.title).join(', ')}.` };
+    }, '/api/final/check');
   };
 }
 

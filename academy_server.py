@@ -337,6 +337,11 @@ class H(SimpleHTTPRequestHandler):
    lid=int(d['lesson_id']); lo=row('SELECT order_num FROM lessons WHERE id=?',(lid,))['order_num']
    with conn() as c:c.execute('UPDATE students SET current_lesson_order=MAX(current_lesson_order,?),last_activity=CURRENT_TIMESTAMP WHERE user_id=?',(lo+1,uid))
    return self.j({'ok':True})
+  if p=='/api/final/check':
+   q=row('SELECT * FROM academy_exam_questions WHERE id=?',(int(d['question_id']),))
+   if not q:return self.j({'error':'Вопрос не найден'},404)
+   ct=json.loads(q['options'])[int(q['correct_index'])]
+   return self.j({'correct':str(d.get('answer_text',''))==ct,'correct_text':ct,'explanation':''})
   if p=='/api/final/submit':
    given=d.get('answers',{}); qs=rows('SELECT * FROM academy_exam_questions'); score=0; total=len(qs); details=[]
    for q in qs:
