@@ -133,6 +133,7 @@ CREATE TABLE IF NOT EXISTS km_submissions(id INTEGER PRIMARY KEY AUTOINCREMENT,a
  lesson_id INTEGER,volume TEXT,work_time TEXT,photos TEXT,self_tags TEXT,self_note TEXT,status TEXT NOT NULL DEFAULT 'new',
  review_text TEXT,review_voice TEXT,review_tags TEXT,reviewed_at TEXT,seen_at TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS km_kv(k TEXT PRIMARY KEY,v TEXT);
+CREATE TABLE IF NOT EXISTS km_tools(account_id INTEGER PRIMARY KEY,calc TEXT,money TEXT,summary TEXT,updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS km_push(endpoint TEXT PRIMARY KEY,account_id INTEGER NOT NULL,p256dh TEXT NOT NULL,auth TEXT NOT NULL,ua TEXT,
  created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS km_lesson_access(account_id INTEGER NOT NULL,lesson_id INTEGER NOT NULL,mode TEXT NOT NULL,PRIMARY KEY(account_id,lesson_id));
@@ -853,6 +854,9 @@ def _handle_get(h, path, query):
     a = _acc(h)
     if not a:
         h.j({'error': 'auth'}, 401); return True
+    if path == '/api/km/tools':   # «Калькулятор мастера» (Аня 2026-12-11): stored per student, any device
+        r = row('SELECT calc,money FROM km_tools WHERE account_id=?', (a['id'],)) or {}
+        h.j({'calc': json.loads(r.get('calc') or '{}'), 'money': json.loads(r.get('money') or '[]')}); return True
     if path == '/api/km/me':
         h.j(dict(me(a), doc_key=doc_key(a), wm=(a.get('email') or a.get('name') or ''))); return True
     if path == '/api/km/push/key':
@@ -903,7 +907,11 @@ def _handle_get(h, path, query):
         h.j(st); return True
     m = re.match(r'^/api/km/admin/student/(\d+)$', path)
     if m:
-        h.j(student_detail(int(m.group(1))) or {'error': 'Не найдено'}); return True
+        d = student_detail(int(m.group(1)))
+        if d:
+            t = row('SELECT summary,updated_at FROM km_tools WHERE account_id=?', (int(m.group(1)),))
+            d['tools'] = dict(json.loads(t['summary'] or '{}'), updated_at=t['updated_at']) if t and t.get('summary') else None
+        h.j(d or {'error': 'Не найдено'}); return True
     if path == '/api/km/admin/phrases':
         r = row("SELECT v FROM km_kv WHERE k='phrases'")
         h.j(json.loads(r['v']) if r else DEFAULT_PHRASES); return True
@@ -932,6 +940,20 @@ def _handle_post(h, path):
     if not a:
         h.j({'error': 'auth'}, 401); return True
     aid = a['id']
+    if path == '/api/km/tools':
+        d = h.body()
+        cur = row('SELECT * FROM km_tools WHERE account_id=?', (aid,)) or {}
+        vals = {}
+        for k in ('calc', 'money', 'summary'):
+            v = json.dumps(d[k], ensure_ascii=False) if k in d else cur.get(k)
+            if v and len(v) > 300000:
+                h.j({'error': 'Слишком много записей'}, 400); return True
+            vals[k] = v
+        with conn() as c:
+            c.execute('''INSERT INTO km_tools(account_id,calc,money,summary,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP)
+                         ON CONFLICT(account_id) DO UPDATE SET calc=excluded.calc,money=excluded.money,summary=excluded.summary,updated_at=CURRENT_TIMESTAMP''',
+                      (aid, vals['calc'], vals['money'], vals['summary']))
+        h.j({'ok': True}); return True
     if path in ('/api/km/upload', '/api/km/admin/upload'):
         if path.endswith('admin/upload') and not is_admin(a):
             h.j({'error': 'Нет доступа'}, 403); return True
@@ -1171,7 +1193,7 @@ def _admin_post(h, path, d, a):
         for f in files:   # her photos, videos and voice notes go too (RODO: nothing left behind)
             (MEDIA_DIR / Path(f[8:]).name).unlink(missing_ok=True)
         with conn() as c:
-            for t in ('km_sessions', 'km_progress', 'km_daily', 'km_drill_unlocks', 'km_submissions', 'km_lesson_access'):
+            for t in ('km_sessions', 'km_progress', 'km_daily', 'km_drill_unlocks', 'km_submissions', 'km_lesson_access', 'km_tools'):
                 c.execute(f'DELETE FROM {t} WHERE account_id=?', (sid,))
             c.execute("DELETE FROM km_accounts WHERE id=? AND role='student'", (sid,))
         h.j({'ok': True}); return True
