@@ -466,7 +466,7 @@ async function viewTheory(id) {
     ${L.description ? `<div class="kon" style="font-size:15px">${esc(L.description)}</div>` : ''}</div>
     <div>${L.materials && L.materials.length ? `<div class="sec"><span class="lbl">Материалы</span>${L.materials.map(m => `<a class="card doc" href="${esc(m.view_url)}" target="_blank" rel="noopener"><div class="ic" data-ext="${esc((m.file_type || 'doc').slice(0, 4).toUpperCase())}"></div><div class="grow" style="font:500 14.5px Manrope">${esc(m.caption || 'Материал')}</div></a>`).join('')}</div>` : ''}
     <div class="sec acc task"><div class="lbl">${L.questions.length ? 'Тест' : 'Урок'}</div><div class="p" style="margin:10px 0 16px;color:#FFF6EE">${L.questions.length ? L.questions.length + ' ' + plural(L.questions.length, 'вопрос', 'вопроса', 'вопросов') + '. Чтобы открылся следующий урок, ответьте на все правильно.' : 'Посмотрите видео и переходите дальше.'}</div>
-     <button class="btn iv" id="qs">${L.questions.length ? 'Начать тест' : 'Урок пройден'}</button></div></div></div>`, { narrow: true });
+     <button class="btn iv" id="qs">${L.questions.length ? 'Начать тест' : 'Урок пройден'}</button></div></div></div>`);
   document.getElementById('qs').onclick = async () => {
     if (!L.questions.length) { await api('/api/lesson/complete', { body: { lesson_id: L.id } }); toast('Готово, следующий урок открыт'); return go('#/'); }
     runQuiz(L.questions, async answers => {
