@@ -26,6 +26,7 @@ const ICON = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   bell: '<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20h4"/>',
+  full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   share: '<path d="M12 3v12M7.5 7.5L12 3l4.5 4.5M5 12v8h14v-8"/>',
   doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
 };
@@ -88,6 +89,7 @@ function shell(active, inner, opts = {}) {
    <div style="margin-top:auto">${ME ? sideProgress() : ''}</div></aside>`;
   const tab = opts.noTab ? '' : `<nav class="tab">${nav.map(([h, i, t]) => `<a class="${active === h ? 'on' : ''}" href="${h}">${svg(i)}${t}${badgeFor(h) ? `<span class="badge">${badgeFor(h)}</span>` : ''}</a>`).join('')}</nav>`;
   $app.innerHTML = `<div class="shell">${side}<main class="main ${opts.narrow ? 'narrow' : ''}">${inner}</main>${tab}</div>`;
+  guardVideo();
   window.scrollTo(0, 0);
 }
 function sideProgress() {
@@ -380,8 +382,8 @@ function konHtml(t) {
 async function viewLesson(id, q) {
   await loadMe();
   let L; try { L = await api('/api/km/lesson/' + id); } catch (e) { toast(e.message); return go('#/lessons'); }
-  const vid = L.youtube_id ? `<iframe src="https://www.youtube-nocookie.com/embed/${esc(L.youtube_id)}?rel=0&modestbranding=1&playsinline=1" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`
-    : L.video_src ? `<video id="vv" src="${esc(L.video_src)}" controls playsinline preload="metadata"></video>`
+  const vid = L.youtube_id ? ytFrame(L.youtube_id)
+    : L.video_src ? `<video id="vv" src="${esc(L.video_src)}" controls playsinline preload="metadata" controlslist="nodownload nofullscreen" disablepictureinpicture></video>`
     : `<div class="soon"><img src="/app/img/key.png" style="height:22px" alt=""><div class="caps">Видео скоро появится</div><div class="small" style="color:var(--ivl)">${L.task ? 'Домашку уже можно делать' : 'А пока можно прочитать конспект ниже'}</div></div>`;
   const ext = u => ((u || '').split('?')[0].split('.').pop() || 'file').slice(0, 4).toUpperCase();
   const st = { files: [] };
@@ -394,7 +396,7 @@ async function viewLesson(id, q) {
       <div class="video" style="margin-top:12px">${vid}</div>
       <div class="lbl" style="margin-top:20px">${esc(L.block.title)} · урок ${ROMAN[L.order_num] || L.order_num}</div><div class="caps" style="font-size:32px;margin-top:10px">${esc(L.title)}</div>
       ${L.task ? hwCard(L, st, hwId) : ''}
-      ${L.materials.length ? `<div class="sec"><span class="lbl">Материалы к уроку</span>${L.materials.map(m => `<a class="card doc" href="${esc(m.href)}" target="_blank" rel="noopener"><div class="ic" data-ext="${ext(m.href)}"></div><div class="grow"><div style="font:500 14.5px Manrope">${esc(m.caption)}</div>${m.note ? `<div class="small">${esc(m.note)}</div>` : ''}</div></a>`).join('')}</div>` : ''}
+      ${L.materials.length ? `<div class="sec"><span class="lbl">Материалы к уроку</span>${L.materials.map(m => `<a class="card doc" href="${esc(docHref(m.href))}" target="_blank" rel="noopener"><div class="ic" data-ext="${ext(m.href)}"></div><div class="grow"><div style="font:500 14.5px Manrope">${esc(m.caption)}</div>${m.note ? `<div class="small">${esc(m.note)}</div>` : ''}</div></a>`).join('')}</div>` : ''}
       ${L.konspekt ? `<div class="sec"><span class="lbl">Конспект</span><div class="kon">${konHtml(L.konspekt)}</div></div>` : ''}
       ${nextLessonBtn(L)}</div>
       <div class="hide-m"><span class="lbl" style="display:block;margin-bottom:12px">${esc(L.block.title)}</span>
@@ -454,17 +456,46 @@ function taskCard(L) {
 }
 
 /* ---------- theory ---------- */
+/* ---------- lesson video protection (Аня 2026-12-11) ----------
+   The student's e-mail floats faintly over the player and moves every ~25 s, so a screen recording shows whose copy it is.
+   YouTube's own fullscreen (which would drop the overlay) is off; our button puts player + mark fullscreen together.
+   The title strip and the YouTube logo are covered so the student can't jump to youtube.com without the mark. */
+const ytFrame = id => `<iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}?rel=0&modestbranding=1&playsinline=1&fs=0&iv_load_policy=3" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+function guardVideo() {
+  const box = document.querySelector('.video'); if (!box || box.querySelector('.wm')) return;
+  const media = box.querySelector('iframe,video'); if (!media) return;
+  const yt = media.tagName === 'IFRAME';
+  if (!yt) media.oncontextmenu = e => e.preventDefault();
+  const mark = (ME && (ME.wm || (ME.account && ME.account.email))) || '';
+  box.insertAdjacentHTML('beforeend', `${yt ? '<div class="vblk vtop"></div><div class="vblk vlogo"></div>' : ''}
+   <div class="wm" aria-hidden="true">KEY MASTER · ${esc(mark)}</div>
+   <button class="vfs" type="button" aria-label="На весь экран">${svg('full')}</button>`);
+  const wm = box.querySelector('.wm');
+  const move = () => { wm.style.left = (6 + Math.random() * 52) + '%'; wm.style.top = (yt ? 22 : 8) + Math.random() * 52 + '%'; };
+  move();
+  const t = setInterval(() => { if (!document.body.contains(box)) return clearInterval(t); wm.classList.add('fade'); setTimeout(() => { move(); wm.classList.remove('fade'); }, 900); }, 25000);
+  const fsBtn = box.querySelector('.vfs');
+  const exit = () => { box.classList.remove('pfs'); document.body.classList.remove('nofl'); };
+  fsBtn.onclick = async () => {
+    if (document.fullscreenElement || box.classList.contains('pfs')) { if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); return exit(); }
+    if (box.requestFullscreen) { try { await box.requestFullscreen(); return; } catch (e) { /* iPhone: no element fullscreen */ } }
+    box.classList.add('pfs'); document.body.classList.add('nofl');
+  };
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) exit(); });
+}
+/* lesson PDFs open through the server, which stamps the student's e-mail on every page (Аня 2026-12-11) */
+const docHref = u => (u && u.startsWith('/') && ME && ME.doc_key) ? '/api/km/doc?u=' + encodeURIComponent(u) + '&k=' + encodeURIComponent(ME.doc_key) : u;
 async function viewTheory(id) {
   await loadMe();
   let L; try { L = await api('/api/lesson/' + id); } catch (e) { toast(e.message); return go('#/'); }
-  const vid = L.youtube_id ? `<iframe src="https://www.youtube-nocookie.com/embed/${esc(L.youtube_id)}?rel=0&modestbranding=1&playsinline=1" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`
-    : L.direct_video_url ? `<video src="${esc(L.direct_video_url)}" controls playsinline preload="metadata"></video>` : `<div class="soon"><div class="caps">Видео скоро появится</div></div>`;
+  const vid = L.youtube_id ? ytFrame(L.youtube_id)
+    : L.direct_video_url ? `<video src="${esc(L.direct_video_url)}" controls playsinline preload="metadata" controlslist="nodownload nofullscreen" disablepictureinpicture></video>` : `<div class="soon"><div class="caps">Видео скоро появится</div></div>`;
   STAGE = 'theory';
   shell('#/', `${topbar('#/')}
    <div class="lesson-grid"><div><div class="video" style="margin-top:12px">${vid}</div>
     <div class="lbl" style="margin-top:20px">Теория · урок ${L.display_num}</div><div class="caps" style="font-size:32px;margin-top:10px">${esc(theoryTitle(L))}</div>
     ${L.description ? `<div class="kon" style="font-size:15px">${esc(L.description)}</div>` : ''}</div>
-    <div>${L.materials && L.materials.length ? `<div class="sec"><span class="lbl">Материалы</span>${L.materials.map(m => `<a class="card doc" href="${esc(m.view_url)}" target="_blank" rel="noopener"><div class="ic" data-ext="${esc((m.file_type || 'doc').slice(0, 4).toUpperCase())}"></div><div class="grow" style="font:500 14.5px Manrope">${esc(m.caption || 'Материал')}</div></a>`).join('')}</div>` : ''}
+    <div>${L.materials && L.materials.length ? `<div class="sec"><span class="lbl">Материалы</span>${L.materials.map(m => `<a class="card doc" href="${esc(docHref(m.view_url))}" target="_blank" rel="noopener"><div class="ic" data-ext="${esc((m.file_type || 'doc').slice(0, 4).toUpperCase())}"></div><div class="grow" style="font:500 14.5px Manrope">${esc(m.caption || 'Материал')}</div></a>`).join('')}</div>` : ''}
     <div class="sec acc task"><div class="lbl">${L.questions.length ? 'Тест' : 'Урок'}</div><div class="p" style="margin:10px 0 16px;color:#FFF6EE">${L.questions.length ? L.questions.length + ' ' + plural(L.questions.length, 'вопрос', 'вопроса', 'вопросов') + '. Чтобы открылся следующий урок, ответьте на все правильно.' : 'Посмотрите видео и переходите дальше.'}</div>
      <button class="btn iv" id="qs">${L.questions.length ? 'Начать тест' : 'Урок пройден'}</button></div></div></div>`);
   document.getElementById('qs').onclick = async () => {
@@ -947,7 +978,7 @@ async function viewAdminStudent(id) {
     <button class="btn">${id === 'new' ? 'Добавить' : 'Сохранить'}</button></form>
    ${link ? `<div class="sec"><span class="lbl">Вход для ученицы</span>
      <div class="card copy"><div class="grow">${esc(link)}</div><button class="link" data-copy="${esc(link)}">Копировать</button></div>
-     <div class="small" style="margin:8px 4px 0">Отправьте ссылку ученице: она откроет её и сразу войдёт. Или вход по почте и коду: <b style="color:var(--bd)">${esc(s.login_code)}</b></div>
+     <div class="small" style="margin:8px 4px 0">Отправьте ссылку ученице: она откроет её и сразу войдёт. Ссылка срабатывает один раз, потом здесь появится новая. С другого устройства вход по почте и коду: <b style="color:var(--bd)">${esc(s.login_code)}</b></div>
      <button class="btn ghostb sm" id="nc" style="margin-top:12px">Новый код и ссылка</button></div>
     <div class="sec card" style="padding:16px 18px"><label style="display:flex;gap:12px;align-items:center"><input type="checkbox" id="th" ${s.theory_done ? 'checked' : ''}><span class="p">Теория пройдена (ключ «Теория»)</span></label></div>
     ${R && s.start_date ? '<button class="btn ghostb sm sec" id="ext">Продлить срок</button>' : ''}

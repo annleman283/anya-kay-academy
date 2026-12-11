@@ -114,3 +114,42 @@ def send_mail(to, subject, title, text, url, button='Открыть'):
 def later(fn, *a, **kw):
     """Fire and forget: a slow mail server must never slow down the app."""
     threading.Thread(target=fn, args=a, kwargs=kw, daemon=True).start()
+
+
+# ---------- personal watermark on PDF materials (Аня 2026-12-11) ----------
+def stamp_pdf(data, mark):
+    """Return the PDF with a faint diagonal «KEY MASTER <e-mail>» repeated over every page.
+    Helvetica, so only ASCII is drawn (e-mails always are)."""
+    import io
+    from pypdf import PdfReader, PdfWriter, PageObject
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, FloatObject
+    mark = ''.join(ch for ch in str(mark) if 32 <= ord(ch) < 127).replace('\\', '').replace('(', '').replace(')', '')
+    if not mark:
+        return data
+    text = 'KEY MASTER  ' + mark
+    wr = PdfWriter(clone_from=PdfReader(io.BytesIO(data)))
+    for page in wr.pages:
+        box = page.mediabox
+        x0, y0, w, hgt = float(box.left), float(box.bottom), float(box.width), float(box.height)
+        fs = max(9.0, min(w, hgt) / 34)
+        ops = ['q /KMgs gs 0.31 0.05 0.09 rg BT /KMf %.1f Tf' % fs]
+        y, r = y0 - hgt * 0.3, 0
+        while y < y0 + hgt * 1.1:
+            x = x0 - w * 0.4 + (r % 2) * fs * 10
+            while x < x0 + w:
+                ops.append('0.866 0.5 -0.5 0.866 %.1f %.1f Tm (%s) Tj' % (x, y, text))
+                x += fs * len(text) * 0.6 + fs * 8
+            y += fs * 8; r += 1
+        ops.append('ET Q')
+        ov = PageObject.create_blank_page(width=box.right, height=box.top)
+        st = DecodedStreamObject(); st.set_data('\n'.join(ops).encode('latin-1'))
+        ov[NameObject('/Contents')] = wr._add_object(st)
+        ov[NameObject('/Resources')] = DictionaryObject({
+            NameObject('/Font'): DictionaryObject({NameObject('/KMf'): DictionaryObject({
+                NameObject('/Type'): NameObject('/Font'), NameObject('/Subtype'): NameObject('/Type1'),
+                NameObject('/BaseFont'): NameObject('/Helvetica'), NameObject('/Encoding'): NameObject('/WinAnsiEncoding')})}),
+            NameObject('/ExtGState'): DictionaryObject({NameObject('/KMgs'): DictionaryObject({
+                NameObject('/ca'): FloatObject(0.09), NameObject('/CA'): FloatObject(0.09)})})})
+        page.merge_page(ov)
+    out = io.BytesIO(); wr.write(out)
+    return out.getvalue()

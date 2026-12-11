@@ -25,6 +25,7 @@ except Exception as _e:  # pragma: no cover
 BASE = Path(__file__).parent
 DB_PATH = os.getenv('DB_PATH', str(BASE / 'lessons.db'))
 MEDIA_DIR = Path(os.getenv('MEDIA_DIR', str(BASE / 'runtime_media')))
+STATIC_ROOT = BASE / 'static'
 ADMIN_IDS = [int(x) for x in os.getenv('ADMIN_IDS', '').replace(' ', '').split(',') if x]
 ADMIN_EMAILS = {x.strip().lower() for x in os.getenv('KM_ADMIN_EMAILS', '').split(',') if x.strip()}
 ADMIN_CODE = os.getenv('KM_ADMIN_CODE', '')
@@ -66,6 +67,7 @@ def row(sql, a=()):
 
 
 MEDIA = '/api/km/media/'
+MAX_DEVICES = 2
 
 
 def serve_media(h, name):
@@ -212,6 +214,10 @@ def new_session(aid):
     with conn() as c:
         c.execute('INSERT INTO km_sessions(token,account_id) VALUES(?,?)', (tok, aid))
         c.execute('UPDATE km_accounts SET last_seen=CURRENT_TIMESTAMP WHERE id=?', (aid,))
+        r = c.execute('SELECT role FROM km_accounts WHERE id=?', (aid,)).fetchone()
+        if r and r[0] != 'admin':  # Аня 2026-12-11: a student stays signed in on at most 2 devices
+            c.execute('''DELETE FROM km_sessions WHERE account_id=? AND rowid NOT IN
+                         (SELECT rowid FROM km_sessions WHERE account_id=? ORDER BY rowid DESC LIMIT ?)''', (aid, aid, MAX_DEVICES))
     return tok
 
 
@@ -708,6 +714,68 @@ def _acc(h):
     return a
 
 
+def _doc_secret():
+    r = row("SELECT v FROM km_kv WHERE k='doc_secret'")
+    if r:
+        return r['v']
+    with conn() as c:
+        c.execute("INSERT OR IGNORE INTO km_kv(k,v) VALUES('doc_secret',?)", (secrets.token_hex(32),))
+    return row("SELECT v FROM km_kv WHERE k='doc_secret'")['v']
+
+
+def doc_key(a):
+    exp = int(time.time()) + 14 * 86400
+    msg = f"{a['id']}.{exp}"
+    return msg + '.' + hmac.new(_doc_secret().encode(), msg.encode(), 'sha256').hexdigest()[:32]
+
+
+def _doc_account(k):
+    try:
+        aid, exp, sig = str(k).split('.')
+        ok = hmac.compare_digest(sig, hmac.new(_doc_secret().encode(), f'{aid}.{exp}'.encode(), 'sha256').hexdigest()[:32])
+        return row('SELECT * FROM km_accounts WHERE id=?', (int(aid),)) if ok and int(exp) > time.time() else None
+    except (ValueError, TypeError):
+        return None
+
+
+def _doc_file(u):
+    """Local file behind a material link the app shows, or None."""
+    u = urllib.parse.urlparse(u).path
+    if u.startswith(MEDIA):
+        return MEDIA_DIR / Path(urllib.parse.unquote(u[len(MEDIA):])).name
+    m = re.match(r'^/api/material/(\d+)/(?:view|download)$', u)
+    if m:
+        mat = row('SELECT file_id FROM lesson_materials WHERE id=?', (int(m.group(1)),))
+        fid = (mat or {}).get('file_id') or ''
+        if fid.startswith('runtime:'):
+            return MEDIA_DIR / Path(fid[8:]).name
+        if fid.startswith('local:'):
+            f = row('SELECT stored_name FROM academy_local_files WHERE key=?', (fid[6:],))
+            if f:
+                return STATIC_ROOT / 'materials' / Path(f['stored_name']).name
+    return None
+
+
+def serve_doc(h, query):
+    """PDF material with the student's e-mail stamped on every page (Аня 2026-12-11: copy protection)."""
+    q = urllib.parse.parse_qs(query or '')
+    u = (q.get('u') or [''])[0]
+    a = _doc_account((q.get('k') or [''])[0])
+    if not a:
+        h.send_response(302); h.send_header('Location', '/app/#/login'); h.end_headers(); return
+    fp = _doc_file(u)
+    if not fp or not fp.exists() or fp.suffix.lower() != '.pdf' or not N:
+        h.send_response(302); h.send_header('Location', u if (u.startswith('/') and not u.startswith('//') and '\\' not in u) else '/app/'); h.end_headers(); return
+    try:
+        data = N.stamp_pdf(fp.read_bytes(), a.get('email') or a.get('name') or '')
+    except Exception:
+        data = fp.read_bytes()
+    h.send_response(200); h.send_header('Content-Type', 'application/pdf')
+    h.send_header('Content-Disposition', "inline; filename*=UTF-8''" + urllib.parse.quote(fp.name))
+    h.send_header('Cache-Control', 'private,no-store'); h.send_header('Content-Length', str(len(data))); h.end_headers()
+    h.wfile.write(data)
+
+
 def handle_get(h, path, query):
     return _safe(_handle_get, h, path, query)
 
@@ -718,11 +786,13 @@ def _handle_get(h, path, query):
     if path.startswith(MEDIA):
         serve_media(h, path[len(MEDIA):]); return True
     ensure_tables()
+    if path == '/api/km/doc':
+        serve_doc(h, query); return True
     a = _acc(h)
     if not a:
         h.j({'error': 'auth'}, 401); return True
     if path == '/api/km/me':
-        h.j(me(a)); return True
+        h.j(dict(me(a), doc_key=doc_key(a), wm=(a.get('email') or a.get('name') or ''))); return True
     if path == '/api/km/push/key':
         h.j({'key': N.vapid_public(_vapid()) if N else '', 'mail_ready': bool(N and N.mail_ready()), 'notify_mail': a.get('notify_mail', 1),
              'email': a.get('email') or '', 'devices': row('SELECT COUNT(*) n FROM km_push WHERE account_id=?', (a['id'],))['n']}); return True
@@ -902,7 +972,11 @@ def _login(h):
         acc = row('SELECT * FROM km_accounts WHERE invite_token=?', (str(d['invite']),))
         if not acc:
             h.j({'error': 'Ссылка недействительна. Напишите Ане, она пришлёт новую.'}, 400); return True
-        h.j({'ok': True, 'token': new_session(acc['id'])}); return True
+        tok = new_session(acc['id'])
+        if acc.get('role') != 'admin':  # invite link works once; Аня sees a fresh one in the student card
+            with conn() as c:
+                c.execute('UPDATE km_accounts SET invite_token=? WHERE id=?', (secrets.token_urlsafe(18), acc['id']))
+        h.j({'ok': True, 'token': tok}); return True
     email = str(d.get('email', '')).strip().lower()
     code = re.sub(r'\D', '', str(d.get('code', ''))) if not (email in ADMIN_EMAILS) else str(d.get('code', '')).strip()
     now = time.time()
