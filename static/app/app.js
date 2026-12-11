@@ -141,7 +141,7 @@ async function viewHome() {
     <div class="p hide-m" style="margin-top:14px">${homeLine()}</div></div>
    ${STAGE !== ME.stage ? `<button class="pill ghostp" data-st="${ME.stage}" style="margin-top:16px">← ${ME.stage === 'internship' ? 'К стажировке' : ME.stage === 'practice' ? 'К практике' : 'К теории'}</button>` : ''}
    </div>
-   <div style="position:relative;z-index:1">${body}${installBanner()}</div>`);
+   <div style="position:relative;z-index:1">${body}${pushBanner()}${installBanner()}</div>`);
   $app.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { STAGE = b.dataset.st; viewHome(); });
   bindHome();
   const full = ME.keys.filter(k => k.state === 'full').length;
@@ -153,10 +153,47 @@ function homeLine() {
   if (ME.account.start_date) return `Стажировка начнётся ${fdate(ME.account.start_date)}.<br>Пока проходите теорию и готовьтесь к практике.`;
   return 'Начнём с теории: короткие уроки и тесты.<br>Проходите в своём темпе.';
 }
+/* ---------- notifications: push on this phone + e-mail (Аня 2026-12-11) ---------- */
+const pushCan = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushOn = () => pushCan() && Notification.permission === 'granted' && localStorage.getItem('km_push') === '1';
+const u8 = b64 => { const p = '='.repeat((4 - b64.length % 4) % 4), r = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+async function enablePush(quiet) {
+  if (!pushCan()) { if (!quiet) toast(isIOS() && !isStandalone() ? 'На iPhone сначала добавьте приложение на экран «Домой» и откройте его оттуда' : 'Этот браузер не умеет показывать уведомления', 4500); return false; }
+  try {
+    const k = await api('/api/km/push/key'); if (!k.key) { if (!quiet) toast('Уведомления пока не подключены на сервере', 4500); return false; }
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (perm !== 'granted') { if (!quiet) toast('Уведомления запрещены. Их можно разрешить в настройках телефона', 4500); return false; }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await Promise.race([reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(k.key) }), new Promise((_, no) => setTimeout(() => no(new Error('нет ответа, попробуйте ещё раз')), 20000))]);
+    await api('/api/km/push/subscribe', { body: sub.toJSON() });
+    localStorage.setItem('km_push', '1'); if (!quiet) toast('Уведомления включены');
+    return true;
+  } catch (e) { if (!quiet) toast('Не получилось включить: ' + e.message, 4500); return false; }
+}
+async function disablePush() {
+  try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) { await api('/api/km/push/unsubscribe', { body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe(); } } catch (e) {}
+  localStorage.removeItem('km_push');
+}
+function pushBanner() {
+  if (pushOn() || localStorage.getItem('km_push_hide') || (pushCan() && Notification.permission === 'denied')) return '';
+  if (!pushCan()) return '';   // iPhone in Safari: the «Домой» banner explains the way
+  return `<div class="card notice" style="margin-top:12px"><div class="ic">${svg('bell')}</div>
+   <div class="grow"><div style="font:600 14px Manrope">${ME && ME.is_admin ? 'Узнавайте о новых работах сразу' : 'Узнавайте об ответе Ани сразу'}</div><div class="small">Включите уведомления на этом телефоне</div>
+   <div style="display:flex;gap:14px;margin-top:8px"><button class="link" data-push-on>Включить</button><button class="link" data-push-hide style="opacity:.6">Не сейчас</button></div></div></div>`;
+}
+document.addEventListener('click', async e => {
+  const on = e.target.closest('[data-push-on]'), hide = e.target.closest('[data-push-hide]');
+  if (on) { e.preventDefault(); if (await enablePush()) route(); }
+  if (hide) { e.preventDefault(); localStorage.setItem('km_push_hide', '1'); const c = hide.closest('.notice'); if (c) c.remove(); }
+});
+// a phone that already allowed notifications re-links itself after a new login
+window.addEventListener('load', () => setTimeout(() => { if (localStorage.getItem(TK) && pushCan() && Notification.permission === 'granted') enablePush(true); }, 2500));
+
 function installBanner() {
   if (isStandalone() || localStorage.getItem('km_inst_hide')) return '';
   return `<button class="card notice hide-d" id="inst" style="width:100%;text-align:left;margin-top:12px"><div class="ic">${svg('share')}</div>
-   <div class="grow"><div style="font:600 14px Manrope">Добавьте на экран «Домой»</div><div class="small">Приложение откроется с иконкой, как обычное</div></div></button>`;
+   <div class="grow"><div style="font:600 14px Manrope">Добавьте на экран «Домой»</div><div class="small">${isIOS() ? 'Так приложение откроется с иконкой и сможет присылать уведомления' : 'Приложение откроется с иконкой, как обычное'}</div></div></button>`;
 }
 function homeInternship() {
   const t = ME.today, L = t.lesson;
@@ -697,11 +734,27 @@ async function viewMe() {
    <div class="sec card" style="padding:18px"><div class="lbl">Почта</div><div class="p" style="margin-top:6px">${esc(a.email || '—')}</div>
     ${a.start_date ? `<div class="lbl" style="margin-top:16px">Старт стажировки</div><div class="p" style="margin-top:6px">${fdate(a.start_date)}</div>` : ''}</div>
    <div class="sec card" style="padding:18px"><div class="lbl">Моя цель на стажировку</div><textarea class="field" id="goal" style="margin-top:10px">${esc(a.goal || '')}</textarea><button class="btn sm" id="gs">Сохранить</button></div>
+   <div class="sec card" style="padding:18px" id="ntf"><div class="lbl">Уведомления</div><div class="small" style="margin-top:8px">Загружаю…</div></div>
    ${!isStandalone() ? '<button class="btn ghostb sec" id="ins">Добавить на экран «Домой»</button>' : ''}
    <button class="btn ghostb sec" id="lo">Выйти</button>`, { narrow: true });
+  const ntf = document.getElementById('ntf');
+  const drawN = async () => {
+    let k = {}; try { k = await api('/api/km/push/key'); } catch (e) {}
+    const on = pushOn();
+    ntf.innerHTML = `<div class="lbl">Уведомления</div>
+     <label class="nrow"><span class="grow"><span class="p">На этом телефоне</span><small class="small">${on ? 'Включены' : !pushCan() ? (isIOS() && !isStandalone() ? 'На iPhone работают, когда приложение добавлено на экран «Домой»' : 'Этот браузер их не поддерживает') : Notification.permission === 'denied' ? 'Запрещены в настройках телефона' : 'Выключены'}</small></span>
+      <input type="checkbox" class="sw" id="npush" ${on ? 'checked' : ''} ${pushCan() && Notification.permission !== 'denied' ? '' : 'disabled'}></label>
+     <label class="nrow"><span class="grow"><span class="p">Письма на почту</span><small class="small">${esc(k.email || a.email || 'почта не указана')}</small></span>
+      <input type="checkbox" class="sw" id="nmail" ${k.notify_mail !== 0 ? 'checked' : ''}></label>
+     ${on ? '<button class="link" id="ntest" style="margin-top:12px">Прислать проверочное</button>' : ''}`;
+    document.getElementById('npush').onchange = async e => { if (e.target.checked) await enablePush(); else { await disablePush(); toast('Уведомления выключены'); } drawN(); };
+    document.getElementById('nmail').onchange = async e => { await api('/api/km/notify/settings', { body: { mail: e.target.checked } }); toast(e.target.checked ? 'Письма включены' : 'Письма выключены'); };
+    const nt = document.getElementById('ntest'); if (nt) nt.onclick = async () => { await api('/api/km/notify/test', { body: {} }); toast('Отправили. Должно прийти через пару секунд'); };
+  };
+  drawN();
   document.getElementById('gs').onclick = async () => { await api('/api/km/goal', { body: { goal: document.getElementById('goal').value } }); toast('Сохранено'); };
   const ins = document.getElementById('ins'); if (ins) ins.onclick = () => { localStorage.removeItem('km_inst_hide'); showInstall(); };
-  document.getElementById('lo').onclick = async () => { try { await api('/api/km/logout', { body: {} }); } catch (e) {} localStorage.removeItem(TK); ME = null; go('#/login'); };
+  document.getElementById('lo').onclick = async () => { await disablePush(); try { await api('/api/km/logout', { body: {} }); } catch (e) {} localStorage.removeItem(TK); ME = null; go('#/login'); };
 }
 
 /* ---------- admin ---------- */
@@ -710,7 +763,7 @@ async function viewAdmin() {
   await loadMe(); if (!ME.is_admin) return go('#/');
   const tabs = [['queue', 'Проверка' + (ME.admin_queue ? ' · ' + ME.admin_queue : '')], ['students', 'Ученицы'], ['content', 'Уроки']];
   shell('#/admin', `${topbar()}<div class="hello"><div class="scrp">кабинет</div><div class="caps">Ани</div></div>
-   <div class="seg">${tabs.map(([k, t]) => `<button data-at="${k}" class="${ATAB === k ? 'on' : ''}">${t}</button>`).join('')}</div><div id="ab"><div class="spin"></div></div>`);
+   ${pushBanner()}<div class="seg">${tabs.map(([k, t]) => `<button data-at="${k}" class="${ATAB === k ? 'on' : ''}">${t}</button>`).join('')}</div><div id="ab"><div class="spin"></div></div>`);
   $app.querySelectorAll('[data-at]').forEach(b => b.onclick = () => { ATAB = b.dataset.at; viewAdmin(); });
   const box = document.getElementById('ab');
   if (ATAB === 'queue') {

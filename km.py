@@ -16,6 +16,12 @@ try:
 except Exception:  # pragma: no cover
     TZ = None
 
+try:
+    import km_notify as N   # push + e-mail; app keeps working without it
+except Exception as _e:  # pragma: no cover
+    N = None
+    print('KEY MASTER notifications off:', _e)
+
 BASE = Path(__file__).parent
 DB_PATH = os.getenv('DB_PATH', str(BASE / 'lessons.db'))
 MEDIA_DIR = Path(os.getenv('MEDIA_DIR', str(BASE / 'runtime_media')))
@@ -125,6 +131,8 @@ CREATE TABLE IF NOT EXISTS km_submissions(id INTEGER PRIMARY KEY AUTOINCREMENT,a
  lesson_id INTEGER,volume TEXT,work_time TEXT,photos TEXT,self_tags TEXT,self_note TEXT,status TEXT NOT NULL DEFAULT 'new',
  review_text TEXT,review_voice TEXT,review_tags TEXT,reviewed_at TEXT,seen_at TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS km_kv(k TEXT PRIMARY KEY,v TEXT);
+CREATE TABLE IF NOT EXISTS km_push(endpoint TEXT PRIMARY KEY,account_id INTEGER NOT NULL,p256dh TEXT NOT NULL,auth TEXT NOT NULL,ua TEXT,
+ created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS km_lesson_access(account_id INTEGER NOT NULL,lesson_id INTEGER NOT NULL,mode TEXT NOT NULL,PRIMARY KEY(account_id,lesson_id));
 CREATE TABLE IF NOT EXISTS km_drill_unlocks(account_id INTEGER NOT NULL,lesson_id INTEGER NOT NULL,submission_id INTEGER,
  created_at TEXT DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(account_id,lesson_id));
@@ -135,11 +143,13 @@ CREATE TABLE IF NOT EXISTS km_drill_unlocks(account_id INTEGER NOT NULL,lesson_i
                                 ('km_submissions', 'effect', 'TEXT'), ('km_submissions', 'mannequin', 'INTEGER NOT NULL DEFAULT 0'),
                                 ('km_submissions', 'timer_sec', 'INTEGER'), ('km_submissions', 'time_manual', 'INTEGER NOT NULL DEFAULT 0'),
                                 ('km_submissions', 'verdict', 'TEXT'), ('km_submissions', 'speed_ok', 'INTEGER NOT NULL DEFAULT 0'),
-                                ('km_accounts', 'archived', 'INTEGER NOT NULL DEFAULT 0')):
+                                ('km_accounts', 'archived', 'INTEGER NOT NULL DEFAULT 0'),
+                                ('km_accounts', 'notify_mail', 'INTEGER NOT NULL DEFAULT 1')):
             if col not in {r[1] for r in c.execute(f'PRAGMA table_info({table})').fetchall()}:
                 c.execute(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}')
         if not c.execute('SELECT COUNT(*) n FROM km_blocks').fetchone()['n']:
             seed(c)
+    _start_daily()
 
 
 # ---------------------------------------------------------------- seed content
@@ -563,6 +573,106 @@ def _move(c, table, rid, direction, group_col):
         c.execute(f'UPDATE {table} SET order_num=? WHERE id=?', (i + 1, items[j]['id']))
 
 
+# ---------------------------------------------------------------- notifications (Аня 2026-12-11: письма и пуш)
+KIND_NAME = {'work': 'работа', 'task': 'домашка', 'wear': 'носка', 'question': 'вопрос', 'client': 'клиентка', 'final': 'итоговая работа'}
+
+
+def _vapid():
+    r = row("SELECT v FROM km_kv WHERE k='vapid_pem'")
+    if r:
+        return r['v']
+    with conn() as c:
+        c.execute("INSERT OR IGNORE INTO km_kv(k,v) VALUES('vapid_pem',?)", (N.new_vapid_pem(),))
+    return row("SELECT v FROM km_kv WHERE k='vapid_pem'")['v']
+
+
+def notify(aid, title, text, url, button='Открыть', mail=True):
+    """Push to every device of this account and, if she allows, an e-mail. Runs in the background."""
+    if not N:
+        return
+    a = row('SELECT id,email,notify_mail,archived FROM km_accounts WHERE id=?', (aid,))
+    if not a:
+        return
+    subs = rows('SELECT * FROM km_push WHERE account_id=?', (aid,))
+    link = '/app/' + url
+
+    def run():
+        if subs:
+            pem, subj = _vapid(), 'mailto:' + (N.SMTP_USER or 'hello@anyakay.pl')
+            for s in subs:
+                st = N.send_push(s, {'title': title, 'body': text, 'url': link}, pem, subj)
+                if st in (403, 404, 410):
+                    with conn() as c:
+                        c.execute('DELETE FROM km_push WHERE endpoint=?', (s['endpoint'],))
+        if mail and a.get('notify_mail', 1) and a.get('email'):
+            N.send_mail(a['email'], title, title, text, link, button)
+    N.later(run)
+
+
+def notify_admins(title, text, url):
+    ids = {x['id'] for x in rows("SELECT id FROM km_accounts WHERE role='admin'")}
+    if ADMIN_EMAILS:
+        ids |= {x['id'] for x in rows('SELECT id FROM km_accounts WHERE email IN (%s)' % ','.join('?' * len(ADMIN_EMAILS)), tuple(ADMIN_EMAILS))}
+    for i in ids:
+        notify(i, title, text, url, 'Проверить')
+
+
+def _short(t, n=140):
+    t = ' '.join(str(t or '').split())
+    return t if len(t) <= n else t[:n - 1].rsplit(' ', 1)[0] + '…'
+
+
+_daily_started = False
+
+
+def _start_daily():
+    """Once a day after 10:00 Warsaw: start of стажировка, deadline reminders, a nudge after a week away."""
+    global _daily_started
+    if _daily_started or not N:
+        return
+    _daily_started = True
+
+    def loop():
+        while True:
+            try:
+                now = dt.datetime.now(TZ) if TZ else dt.datetime.now()
+                key = 'daily_run'
+                last = row('SELECT v FROM km_kv WHERE k=?', (key,))
+                if now.hour >= 10 and (not last or last['v'] != now.date().isoformat()):
+                    with conn() as c:
+                        c.execute('INSERT OR REPLACE INTO km_kv(k,v) VALUES(?,?)', (key, now.date().isoformat()))
+                    daily_reminders()
+            except Exception as e:
+                print('km daily error', repr(e))
+            time.sleep(1800)
+    import threading
+    threading.Thread(target=loop, daemon=True).start()
+
+
+def daily_reminders():
+    for a in rows("SELECT * FROM km_accounts WHERE role='student' AND archived=0 AND start_date IS NOT NULL"):
+        day = program_day(a)
+        if day is None or day < 1:
+            continue
+        r = requirements(a)
+        if r['complete']:
+            continue
+        left = r['days_left']
+        if day == 1:
+            notify(a['id'], 'Стажировка началась', 'Первые уроки уже открыты. Начните с первого урока и сдайте к нему домашку.', '#/', 'Начать')
+        elif left in (14, 7, 3, 1):
+            notify(a['id'], f'До конца стажировки {left} {"день" if left == 1 else "дня" if left in (3,) else "дней"}',
+                   f'Сдано {r["done"]} из {r["total"]}. Для сертификата нужно сдать все домашки до {dt.date.fromisoformat(r["end_date"]).strftime("%d.%m")}.', '#/tasks', 'Мои домашки')
+        elif left is not None and left >= 0 and a.get('last_seen'):
+            try:
+                seen = dt.datetime.fromisoformat(a['last_seen']).date()
+            except ValueError:
+                continue
+            away = (today() - seen).days
+            if away >= 7 and away % 7 == 0:
+                notify(a['id'], 'Вас давно не было в KEY MASTER', f'Сдано {r["done"]} из {r["total"]}. Следующая домашка ждёт вас, это займёт немного времени.', '#/tasks', 'Продолжить')
+
+
 # ---------------------------------------------------------------- HTTP glue
 def _safe(fn, h, *a):
     """Any unexpected error becomes a clear JSON answer instead of a dropped connection."""
@@ -613,6 +723,9 @@ def _handle_get(h, path, query):
         h.j({'error': 'auth'}, 401); return True
     if path == '/api/km/me':
         h.j(me(a)); return True
+    if path == '/api/km/push/key':
+        h.j({'key': N.vapid_public(_vapid()) if N else '', 'mail_ready': bool(N and N.mail_ready()), 'notify_mail': a.get('notify_mail', 1),
+             'email': a.get('email') or '', 'devices': row('SELECT COUNT(*) n FROM km_push WHERE account_id=?', (a['id'],))['n']}); return True
     m = re.match(r'^/api/km/lesson/(\d+)$', path)
     if m:
         l, err = lesson_detail(a, int(m.group(1)))
@@ -721,6 +834,25 @@ def _handle_post(h, path):
         with conn() as c:
             c.execute('UPDATE km_accounts SET goal=? WHERE id=?', (str(d.get('goal', ''))[:2000], aid))
         h.j({'ok': True}); return True
+    if path == '/api/km/push/subscribe':
+        ep, keys = str(d.get('endpoint') or ''), d.get('keys') or {}
+        if not ep.startswith('https://') or not keys.get('p256dh') or not keys.get('auth'):
+            h.j({'error': 'Неверная подписка'}, 400); return True
+        with conn() as c:
+            c.execute('INSERT OR REPLACE INTO km_push(endpoint,account_id,p256dh,auth,ua) VALUES(?,?,?,?,?)',
+                      (ep[:1000], aid, str(keys['p256dh'])[:200], str(keys['auth'])[:100], str(h.headers.get('User-Agent', ''))[:200]))
+        h.j({'ok': True}); return True
+    if path == '/api/km/push/unsubscribe':
+        with conn() as c:
+            c.execute('DELETE FROM km_push WHERE endpoint=? AND account_id=?', (str(d.get('endpoint') or ''), aid))
+        h.j({'ok': True}); return True
+    if path == '/api/km/notify/settings':
+        with conn() as c:
+            c.execute('UPDATE km_accounts SET notify_mail=? WHERE id=?', (1 if d.get('mail') else 0, aid))
+        h.j({'ok': True}); return True
+    if path == '/api/km/notify/test':
+        notify(aid, 'Уведомления работают', 'Так будут приходить ответы Ани и напоминания.', '#/me')
+        h.j({'ok': True}); return True
     if path == '/api/km/submit':
         kind = d.get('kind') if d.get('kind') in ('work', 'task', 'wear', 'question', 'client', 'final') else 'work'
         photos = [p for p in (d.get('photos') or []) if str(p).startswith('runtime:')][:12]  # photos, videos and voice notes
@@ -755,6 +887,9 @@ def _handle_post(h, path):
                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', (aid, kind, lid, effect or str(d.get('volume', ''))[:40], wtime, json.dumps(photos),
                                                        json.dumps(tags, ensure_ascii=False), note, effect or None, 1 if d.get('mannequin') else 0,
                                                        tsec, 1 if d.get('time_manual') else 0, status, verdict)).lastrowid
+        if status == 'new':
+            notify_admins(f'{a["name"]}: {KIND_NAME.get(kind, "работа")}' + (f' · {effect}' if effect else ''),
+                          _short(note) or 'Фото без описания', f'#/admin/work/{sid}')
         h.j({'ok': True, 'id': sid, 'status': status}); return True
     if not is_admin(a):
         h.j({'error': 'Нет доступа'}, 403); return True
@@ -808,6 +943,12 @@ def _admin_post(h, path, d, a):
             for t in tags:
                 for l in c.execute('SELECT id FROM km_lessons WHERE drill_tag=? AND published=1', (t['tag'],)).fetchall():
                     c.execute('INSERT OR IGNORE INTO km_drill_unlocks(account_id,lesson_id,submission_id) VALUES(?,?,?)', (s['account_id'], l['id'], sid))
+        title = ('Аня ответила на ваш вопрос' if s['kind'] == 'question' else 'Аня приняла работу' if verdict == 'accepted'
+                 else 'Аня вернула работу на доработку' if verdict == 'redo' else 'Аня оставила разбор')
+        text = _short(d.get('text')) or ('Аня записала голосовое. Откройте, чтобы послушать.' if voice else 'Откройте, чтобы посмотреть.')
+        if tags:
+            text = text.rstrip() + ('' if text.rstrip()[-1:] in '.!?…' else '.') + ' Открыт тренажёр: ' + ', '.join(t['tag'] for t in tags) + '.'
+        notify(s['account_id'], title, text, f'#/work/{sid}', 'Посмотреть')
         h.j({'ok': True}); return True
     if path == '/api/km/admin/student/save':
         sid = int(d.get('id') or 0)

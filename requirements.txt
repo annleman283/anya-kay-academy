@@ -1,1 +1,2 @@
-# No third-party packages required for the Mini App web service.
+# KEY MASTER notifications (web push encryption)
+cryptography>=41
