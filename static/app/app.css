@@ -463,3 +463,6 @@ details.kond>summary::-webkit-details-marker{display:none}
 details.kond>summary .chev{font-size:24px;color:var(--bd);line-height:1;transition:transform .25s}
 details.kond[open]>summary .chev{transform:rotate(90deg)}
 details.kond .kon{margin-top:14px}
+/* Аня 2026-12-12: lone last block card spans the row on phones; arrows instead of ▶ on extras */
+@media (max-width:959px){.blocks-grid .cv:last-child:nth-child(odd){grid-column:1/-1;height:150px}.blocks-grid .cv:last-child:nth-child(odd) img{object-position:50% 40%}}
+.xrow .chev{font-size:28px;color:var(--bd);line-height:1;padding:0 8px;flex:none}
