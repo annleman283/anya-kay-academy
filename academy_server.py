@@ -184,6 +184,10 @@ class H(SimpleHTTPRequestHandler):
   self.end_headers(); self.wfile.write(data)
  def do_GET(self):
   p=urllib.parse.urlparse(self.path); uid,u=self.who()
+  host=(self.headers.get('Host') or '').split(':')[0]
+  if host.endswith('.up.railway.app') and (p.path=='/app' or p.path.startswith('/app/')) and os.getenv('KM_APP_URL','').startswith('https://academy.'):
+   # KEY MASTER moved to its own address (2026-12-12): send old links and old home-screen icons there
+   self.send_response(302); self.send_header('Location',os.getenv('KM_APP_URL').rstrip('/')+self.path); self.send_header('Content-Length','0'); self.end_headers(); return
   if km.handle_get(self,p.path,p.query):return
   if p.path=='/health':return self.j({'ok':True,'db':db_ready(),'version':'2.9-safe-fixes'})
   if p.path=='/api/bootstrap':return self.j(bootstrap(uid,u.get('first_name') or 'Ученица',u.get('_auth_reason','')))

@@ -1036,7 +1036,7 @@ async function viewAdminStudent(id) {
   const D = id === 'new' ? null : await api('/api/km/admin/student/' + id);
   const s = D ? D.account : { name: '', email: '', start_date: '', note: '', course: 'vip' };
   const R = D ? D.reqs : null;
-  const link = s.invite_token ? location.origin + '/app/?invite=' + s.invite_token : '';
+  const link = s.invite_token ? (/\.up\.railway\.app$/.test(location.hostname) ? 'https://academy.anyakay.pl' : location.origin) + '/app/?invite=' + s.invite_token : '';
   const pct = R && R.total ? Math.round(R.done / R.total * 100) : 0;
   const stage = !D ? '' : s.stage === 'internship' ? 'Стажировка · день ' + s.day + ' из 60' : s.stage === 'practice' ? 'Практика · стажировка с ' + fdate(s.start_date) : 'Теория · ' + s.theory.done + ' из ' + s.theory.total + ' уроков';
   const HW = { done: 'домашка принята', pending: 'домашка на проверке', redo: 'домашка на доработке', todo: 'домашка не сдана' };
