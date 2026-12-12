@@ -249,7 +249,7 @@ class H(SimpleHTTPRequestHandler):
    lessons=rows('''SELECT l.id,l.order_num,l.title,COUNT(a.id) attempts,MAX(CASE WHEN a.passed=1 THEN 1 ELSE 0 END) passed,MAX(CASE WHEN a.total>0 THEN ROUND(a.score*100.0/a.total) ELSE 0 END) best FROM lessons l LEFT JOIN attempts a ON a.lesson_id=l.id AND a.user_id=? GROUP BY l.id ORDER BY l.order_num''',(sid,))
    for x in lessons:x['display_num']=display_no(x['order_num'])
    attempts=rows('''SELECT a.*,l.title,l.order_num FROM attempts a JOIN lessons l ON l.id=a.lesson_id WHERE a.user_id=? ORDER BY a.finished_at DESC''',(sid,))
-   wrong=rows('''SELECT question_text,chosen_text,correct_text,COUNT(*) mistakes FROM answers WHERE user_id=? AND is_correct=0 GROUP BY question_id,question_text,chosen_text,correct_text ORDER BY mistakes DESC''',(sid,))
+   wrong=rows('''SELECT a.question_text,a.chosen_text,a.correct_text,l.title lesson_title,l.order_num,COUNT(*) mistakes,MAX(a.answered_at) last_at FROM answers a LEFT JOIN lessons l ON l.id=a.lesson_id WHERE a.user_id=? AND a.is_correct=0 GROUP BY a.question_id,a.question_text,a.chosen_text,a.correct_text,l.title,l.order_num ORDER BY l.order_num,last_at''',(sid,))
    sched=rows('SELECT * FROM academy_schedule WHERE user_id=? ORDER BY event_date,event_time,order_num,id',(sid,))
    fn=rows('SELECT * FROM academy_final_attempts WHERE user_id=? ORDER BY finished_at DESC',(sid,)); an=row('SELECT note FROM academy_admin_notes WHERE user_id=?',(sid,))
    return self.j({'student':st,'lessons':lessons,'attempts':attempts,'mistakes':wrong,'schedule':sched,'final_attempts':fn,'admin_note':(an or {}).get('note','')})
