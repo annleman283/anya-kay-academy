@@ -333,7 +333,7 @@ async function viewLessons() {
   shell('#/lessons', `${topbar()}<div class="hello"><div class="scrp">Все уроки</div><div class="caps">Стажировка</div></div>
    ${!ME.day || ME.day < 1 ? `<div class="card" style="padding:16px 18px;margin-top:18px"><div class="p">${ME.account.start_date ? 'Уроки начнут открываться ' + fdate(ME.account.start_date) + '.' : 'Уроки откроются, когда начнётся ваша стажировка.'} Тренажёры доступны уже сейчас.</div></div>` : ''}
    ${lessonGroups()}
-   <div class="sec"><a class="row" href="#/"><div class="num">✦</div><div class="tt">Теория до курса<small>Уроки и тесты предподготовки</small></div><div class="st play">${svg('play')}</div></a></div>`);
+   <div class="sec"><a class="row xrow" href="#/"><img class="xph" src="/app/img/c-teoriya.jpg" alt="" loading="lazy"><div class="tt">Теория до курса<small>Уроки и тесты предподготовки</small></div><span class="chev">›</span></a></div>`);
   $app.querySelector('.row[href="#/"]').onclick = () => { STAGE = 'theory'; };
 }
 function lessonGroups() {
@@ -346,7 +346,7 @@ function lessonGroups() {
      <div class="n"><div class="lbl" style="opacity:.8">Блок ${n}</div><div class="caps">${esc(b.title)}</div><div class="lbl">${lock ? 'Откроется после домашек' : b.done === b.lessons.length ? 'Пройдено' : b.done + ' из ' + b.lessons.length}</div></div></a>`;
   };
   const ex = b => `<a class="row xrow" href="#/block/${b.id}"><img class="xph" src="${esc(cov(b))}" alt="" loading="lazy">
-     <div class="tt">${esc(b.title)}<small>${esc(b.subtitle || (b.kind === 'drills' ? 'Практикуйтесь, когда нужно' : 'Шаблоны и памятки'))}</small></div><div class="st play">${svg('play')}</div></a>`;
+     <div class="tt">${esc(b.title)}<small>${esc(b.subtitle || (b.kind === 'drills' ? 'Практикуйтесь, когда нужно' : 'Шаблоны и памятки'))}</small></div><span class="chev">›</span></a>`;
   return `${main.length ? `<div class="sec"><span class="lbl">Блоки</span><div class="blocks-grid" style="margin-top:12px">${main.map((b, i) => card(b, i + 1)).join('')}</div></div>` : ''}
    ${extra.length ? `<div class="sec"><span class="lbl">Дополнительно</span><div class="small" style="margin:6px 0 12px">Не уроки, а помощь в работе: открывайте, когда нужно.</div>${extra.map(ex).join('')}</div>` : ''}`;
 }
